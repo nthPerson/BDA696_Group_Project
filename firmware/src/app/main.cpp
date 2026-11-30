@@ -53,10 +53,17 @@ uint32_t calib_until_ms = 0;
 int32_t calib_sum_acc[3], calib_sum_gyr[3];
 uint32_t calib_n = 0;
 
+// BLE name = prefix + the last two bytes of the Bluetooth address, as printed by
+// "# ble addr=" and shown by phone/laptop scanners (…:BB:69 -> FormCoach-BB69).
+// Before 1.1.2 this used ESP.getEfuseMac() & 0xFFFF, which is the first two bytes (the
+// vendor prefix, e.g. 28:84 -> 8428), so every board from one batch had the same name
+// (ADR-0037). esp_read_mac(ESP_MAC_BT) is the address NimBLE advertises (base MAC + 2)
+// and can be read before the BLE stack starts.
 String deviceName() {
-  uint64_t mac = ESP.getEfuseMac();
+  uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_BT);
   char buf[24];
-  snprintf(buf, sizeof(buf), "%s%04X", FC_DEVICE_NAME_PREFIX, (unsigned)(mac & 0xFFFF));
+  snprintf(buf, sizeof(buf), "%s%02X%02X", FC_DEVICE_NAME_PREFIX, mac[4], mac[5]);
   return String(buf);
 }
 

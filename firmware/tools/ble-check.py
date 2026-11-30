@@ -5,7 +5,7 @@
 """ble-check.py — verify a FormCoach wearable over Bluetooth from a laptop with a BLE radio.
 
 Runs anywhere `uv` runs (Windows, macOS, Linux with BlueZ); WSL2 has no Bluetooth, so on
-Robert's machine run it from Windows:  uv run firmware\\tools\\ble-check.py  [--name FormCoach-8428]
+Robert's machine run it from Windows:  uv run firmware\\tools\\ble-check.py  [--name FormCoach-BB69]
 (from WSL: /mnt/c/Users/<you>/.local/bin/uv.exe run "\\\\wsl.localhost\\...\\ble-check.py").
 
 Checks: the device advertises the FormCoach service UUID (scan), connects, reads the status

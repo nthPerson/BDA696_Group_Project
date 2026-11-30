@@ -57,7 +57,9 @@ or add `PORT` to the target in the same PR.
    RESET. Nothing at all → wrong port or the board is still in the bootloader (press RESET).
    `psram=0` → wrong board in `platformio.ini`.
 5. **BLE check**: nRF Connect (phone) shows `FormCoach-XXXX` advertising and its MAC. XXXX is
-   the low 16 bits of the efuse MAC, so it differs per board and is the kit's BLE name.
+   the last two bytes of that Bluetooth address (`…:BB:69` → `BB69`, fw ≥ 1.1.2, ADR-0037), so
+   it differs per board and is the kit's BLE name. Firmware ≤ 1.1.1 names every board
+   `FormCoach-8428` (the vendor prefix); re-flash those.
 6. **IMU**: power off, wire 3V3→VCC, GND→GND, D4→SDA, D5→SCL (`docs/03-hardware.md` §2), power
    on, monitor: `#   device at 0x69  <- BMI160?` (or 0x68). Still "no BMI160" → swap SDA/SCL
    first (most common), then meter 3V3 at the module, then try another module.

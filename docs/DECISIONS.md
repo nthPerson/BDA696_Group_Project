@@ -627,3 +627,26 @@ keeps everything. A1: when the frame source ends or the socket drops, the coach 
 say CAMERA STOPPED or OFFLINE and its cue band goes neutral, the lab's gate pill says so, and link
 status keeps coming after the source ends. A2: a cue whose rep arrives while the coach page is
 hidden is never confirmed, and the coach page opens as a popup window, not a tab.
+
+## ADR-0037 · BLE name from the last two bytes of the Bluetooth address (fw 1.1.2) · 2026-11-29 · accepted
+
+Context: `deviceName()` built `FormCoach-XXXX` from `ESP.getEfuseMac() & 0xFFFF`. The efuse MAC
+is packed with the first address byte in the lowest bits, so the mask took the *vendor prefix*
+(`28:84` → `8428`), not the per-board bytes. K1–K4 (addresses `28:84:85:B3:…`) all advertised
+`FormCoach-8428`; K5 (`44:BD:8D:…`, another batch) advertised `FormCoach-BD44`. The docs said
+"low 16 bits of the MAC, differs per board" (a **(verify)** that turned out wrong; first noted in
+STATUS 2026-10-08). With several teammates' watches on at once, the chooser showed identical names.
+
+Decision: firmware 1.1.2 reads the Bluetooth address with `esp_read_mac(mac, ESP_MAC_BT)` (works
+before NimBLE starts) and uses its last two bytes in printed order: `…:BB:69` → `FormCoach-BB69`.
+Alternatives: `(getEfuseMac() >> 32) & 0xFFFF` byte-swapped, rejected because the efuse value is
+the base MAC and the advertised address is base + 2, so the name would not match the address the
+scanner shows; or naming kits `FormCoach-K5` from NVS, rejected because it needs a provisioning
+step per board.
+
+Consequences: verified on K5 (fw 1.1.2: `# ble addr=44:bd:8d:76:bb:69`, `# ble advertising as
+FormCoach-BB69`, self-test PASS, calibration kept in NVS). The laptop matches on the
+`FormCoach-` prefix only (`io/ble.py`), so no protocol or Python change; the BLE protocol itself
+is unchanged. Every kit must be re-flashed to get a unique name, and its `docs/devices.md` row
+changes; the Bench's kit labels (`~/.formcoach/kits.json`) are keyed by the BLE identifier, not
+the name, so they carry over.
