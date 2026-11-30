@@ -5,7 +5,51 @@ questions, blockers. This is how teammates and future Claude Code sessions pick 
 Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-START-HERE.md`.
 
 **Current phase:** Phase 4 (Nov 18 – Dec 9) · **Current checkpoint:** 1–3 + software of 4–6 merged; FormCoach Bench built on `feat/bench` (not yet run on hardware) → hardware checklist, team recordings, report
-**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28 (logs untracked); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** no recorded decision (the draft treats it as in scope)
+**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, battery runtime test pending; fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** no recorded decision (the draft treats it as in scope)
+
+---
+
+## 2026-11-29 — K5 flashed and validated; unique BLE names (fw 1.1.2); self-test fix (Claude Code with Robert)
+
+### What changed
+- **K5** (MAC `44:BD:8D:76:BB:69`, owner **Bryce**) flashed from WSL2 (`attach-xiao.sh`, then
+  `make fw-upload PORT=/dev/ttyACM0`) and self-tested: PASS on 1.1.1 with the button, calibration
+  and shake phases (`reports/logs/K5_20261129-151802.log`), then PASS on 1.1.2
+  (`…-204433.log`; the NVS calibration survived the re-flash). BMI160 at 0x69, 50.0 Hz, 0 drops,
+  0.998 g at rest, 13.39 ms median inference. Robert: runs on battery with USB out, connects to
+  the BLE viewer and streams. Row added to `docs/devices.md`.
+- **Firmware 1.1.2 — unique BLE names** (branch `fw/ble-unique-name`, ADR-0037): the name was
+  `getEfuseMac() & 0xFFFF`, which is the vendor prefix, so K1–K4 all advertised `FormCoach-8428`.
+  It is now the last two bytes of the Bluetooth address (`…:BB:69` → `FormCoach-BB69`). No
+  protocol or laptop change; Bench kit labels are keyed by address, not name, and carry over.
+- **Self-test fix** (branch `fix/selftest-stale-samples`): `formcoach device check` counted
+  samples queued from before its reset; on K5 that read "0.0 Hz over −172.2 s" (not a WSL clock
+  jump: the duration comes from the board's `t_ms`). It now reads from the last boot banner on.
+- Committed the K2–K5 self-test logs under `reports/logs/` and filled the K2–K4 registry rows
+  (MAC, IMU, firmware, result) from them.
+
+### Verified, and how
+- On hardware (K5): both firmware builds flashed with hash verification; `device check` output
+  above. `pio run` for `xiao_esp32s3` and `xiao_esp32s3_energy`. Self-test fix: two new tests
+  (one reproduces K5's −191 s with the captured stale lines), and every committed kit log
+  re-analyses to 50 Hz, 0 drops.
+
+### Next
+- **Robert:** K5 battery rundown (switch ON, BLE streaming, 30–60 min) and recharge check; note
+  the charge LED colour/behaviour (the step 5 **(verify)** in `docs/assembly-day.md`), then hand
+  K5 to Bryce.
+- **Robert:** re-flash K4 to 1.1.2; teammates re-flash K1–K3 (`make fw-upload PORT=…`) and run
+  `make device-check PORT=… KIT=Kn INTERACTIVE=1`; update their `docs/devices.md` rows.
+- Fill in owners for K1–K4 and the label of board `…8E:94`.
+
+### Open questions
+- K2 (button, session, calibration) and K3 (button flag) failed their interactive checks on
+  2026-10-28 — were those re-tested? The re-flash test will answer it.
+- `attach-xiao.sh` carries on to `attach` when the UAC bind prompt is declined (seen twice
+  today); Robert asked to leave it for now.
+
+### Blockers
+- None.
 
 ---
 

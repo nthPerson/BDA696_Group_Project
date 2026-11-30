@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "name": "banner",
+      "ok": true,
+      "detail": "firmware 1.1.1",
+      "value": null
+    },
+    {
+      "name": "imu",
+      "ok": true,
+      "detail": "bmi160 ok at 0x69",
+      "value": null
+    },
+    {
+      "name": "gate",
+      "ok": true,
+      "detail": "tflm arena=6196 B",
+      "value": 6196
+    },
+    {
+      "name": "ble",
+      "ok": true,
+      "detail": "FormCoach-8428",
+      "value": null
+    },
+    {
+      "name": "ping",
+      "ok": true,
+      "detail": "'# pong' received",
+      "value": null
+    },
+    {
+      "name": "rate",
+      "ok": true,
+      "detail": "50.0 Hz over 21.5 s (1075 samples)",
+      "value": 50.013957383455846
+    },
+    {
+      "name": "drops",
+      "ok": true,
+      "detail": "0 dropped, 10 bad lines",
+      "value": 0
+    },
+    {
+      "name": "gravity",
+      "ok": true,
+      "detail": "|a| = 1.014 g at rest (expect 1.0)",
+      "value": 1.013678095785723
+    },
+    {
+      "name": "gyro_bias",
+      "ok": true,
+      "detail": "max |gyro mean| = 13 LSB (0.4 dps)",
+      "value": 12.573816155988858
+    },
+    {
+      "name": "button",
+      "ok": false,
+      "detail": "button flag never set (D1 wiring / pull-up)",
+      "value": null
+    },
+    {
+      "name": "session",
+      "ok": true,
+      "detail": "short press toggled the session",
+      "value": null
+    },
+    {
+      "name": "calibration",
+      "ok": true,
+      "detail": "long press stored a calibration",
+      "value": null
+    },
+    {
+      "name": "gate_flag",
+      "ok": true,
+      "detail": "gate opened while shaking",
+      "value": null
+    },
+    {
+      "name": "inference",
+      "ok": true,
+      "detail": "median 13.39 ms, max 13.54 ms (40 inferences)",
+      "value": 13.3865
+    }
+  ],
+  "firmware": "1.1.1",
+  "ble_name": "FormCoach-8428",
+  "imu_address": "0x69",
+  "flash_bytes": 643808,
+  "arena_bytes": 6196,
+  "n_samples": 1075,
+  "duration_s": 21.494,
+  "kit": "K3",
+  "port": "/dev/ttyACM0",
+  "when": "2026-10-28T13:15:30",
+  "passed": false
+}

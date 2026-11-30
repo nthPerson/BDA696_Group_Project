@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "name": "banner",
+      "ok": true,
+      "detail": "firmware 1.1.1",
+      "value": null
+    },
+    {
+      "name": "imu",
+      "ok": true,
+      "detail": "bmi160 ok at 0x69",
+      "value": null
+    },
+    {
+      "name": "gate",
+      "ok": true,
+      "detail": "tflm arena=6196 B",
+      "value": 6196
+    },
+    {
+      "name": "ble",
+      "ok": true,
+      "detail": "FormCoach-BD44",
+      "value": null
+    },
+    {
+      "name": "ping",
+      "ok": true,
+      "detail": "'# pong' received",
+      "value": null
+    },
+    {
+      "name": "rate",
+      "ok": false,
+      "detail": "0.0 Hz over -172.2 s (1239 samples)",
+      "value": 0.0
+    },
+    {
+      "name": "drops",
+      "ok": true,
+      "detail": "0 dropped, 10 bad lines",
+      "value": 0
+    },
+    {
+      "name": "gravity",
+      "ok": true,
+      "detail": "|a| = 0.998 g at rest (expect 1.0)",
+      "value": 0.9984015558003079
+    },
+    {
+      "name": "gyro_bias",
+      "ok": true,
+      "detail": "max |gyro mean| = 25 LSB (0.8 dps)",
+      "value": 25.181058495821727
+    },
+    {
+      "name": "button",
+      "ok": true,
+      "detail": "button flag seen while pressed",
+      "value": null
+    },
+    {
+      "name": "session",
+      "ok": true,
+      "detail": "short press toggled the session",
+      "value": null
+    },
+    {
+      "name": "calibration",
+      "ok": true,
+      "detail": "long press stored a calibration",
+      "value": null
+    },
+    {
+      "name": "gate_flag",
+      "ok": false,
+      "detail": "gate never opened (shake harder / longer than 1 s, check IMU)",
+      "value": null
+    },
+    {
+      "name": "inference",
+      "ok": true,
+      "detail": "median 13.39 ms, max 13.55 ms (46 inferences)",
+      "value": 13.391
+    }
+  ],
+  "firmware": "1.1.1",
+  "ble_name": "FormCoach-BD44",
+  "imu_address": "0x69",
+  "flash_bytes": 643808,
+  "arena_bytes": 6196,
+  "n_samples": 1239,
+  "duration_s": -172.153,
+  "kit": "K5",
+  "port": "/dev/ttyACM0",
+  "when": "2026-11-29T15:17:00",
+  "passed": false
+}

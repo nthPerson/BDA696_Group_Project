@@ -1,0 +1,51 @@
+{
+  "checks": [
+    {
+      "name": "banner",
+      "ok": false,
+      "detail": "firmware banner not seen",
+      "value": null
+    },
+    {
+      "name": "imu",
+      "ok": false,
+      "detail": "no '# bmi160' line (banner not captured? press RESET)",
+      "value": null
+    },
+    {
+      "name": "gate",
+      "ok": false,
+      "detail": "gate mode: unknown (energy fallback or no line)",
+      "value": null
+    },
+    {
+      "name": "ble",
+      "ok": false,
+      "detail": "no '# ble advertising' line",
+      "value": null
+    },
+    {
+      "name": "ping",
+      "ok": false,
+      "detail": "no '# pong' after sending P",
+      "value": null
+    },
+    {
+      "name": "rate",
+      "ok": false,
+      "detail": "no CSV samples (IMU missing, or the monitor is not at 115200)",
+      "value": null
+    }
+  ],
+  "firmware": null,
+  "ble_name": null,
+  "imu_address": null,
+  "flash_bytes": null,
+  "arena_bytes": null,
+  "n_samples": 0,
+  "duration_s": 0.0,
+  "kit": "K3",
+  "port": "/dev/ttyACM0",
+  "when": "2026-10-28T13:16:18",
+  "passed": false
+}

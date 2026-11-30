@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "name": "banner",
+      "ok": true,
+      "detail": "firmware 1.1.1",
+      "value": null
+    },
+    {
+      "name": "imu",
+      "ok": true,
+      "detail": "bmi160 ok at 0x69",
+      "value": null
+    },
+    {
+      "name": "gate",
+      "ok": true,
+      "detail": "tflm arena=6196 B",
+      "value": 6196
+    },
+    {
+      "name": "ble",
+      "ok": true,
+      "detail": "FormCoach-8428",
+      "value": null
+    },
+    {
+      "name": "ping",
+      "ok": true,
+      "detail": "'# pong' received",
+      "value": null
+    },
+    {
+      "name": "rate",
+      "ok": true,
+      "detail": "50.0 Hz over 24.8 s (1239 samples)",
+      "value": 50.04038772213247
+    },
+    {
+      "name": "drops",
+      "ok": true,
+      "detail": "0 dropped, 10 bad lines",
+      "value": 0
+    },
+    {
+      "name": "gravity",
+      "ok": true,
+      "detail": "|a| = 1.041 g at rest (expect 1.0)",
+      "value": 1.041277114891649
+    },
+    {
+      "name": "gyro_bias",
+      "ok": true,
+      "detail": "max |gyro mean| = 6 LSB (0.2 dps)",
+      "value": 5.654596100278551
+    },
+    {
+      "name": "button",
+      "ok": false,
+      "detail": "button flag never set (D1 wiring / pull-up)",
+      "value": null
+    },
+    {
+      "name": "session",
+      "ok": false,
+      "detail": "no session start (a press over 2 s is a calibration, not a toggle)",
+      "value": null
+    },
+    {
+      "name": "calibration",
+      "ok": false,
+      "detail": "no '# calibrated' line after the 3 s hold",
+      "value": null
+    },
+    {
+      "name": "gate_flag",
+      "ok": true,
+      "detail": "gate opened while shaking",
+      "value": null
+    },
+    {
+      "name": "inference",
+      "ok": true,
+      "detail": "median 13.39 ms, max 13.55 ms (46 inferences)",
+      "value": 13.3875
+    }
+  ],
+  "firmware": "1.1.1",
+  "ble_name": "FormCoach-8428",
+  "imu_address": "0x69",
+  "flash_bytes": 643808,
+  "arena_bytes": 6196,
+  "n_samples": 1239,
+  "duration_s": 24.76,
+  "kit": "K2",
+  "port": "/dev/ttyACM0",
+  "when": "2026-10-28T13:11:25",
+  "passed": false
+}
