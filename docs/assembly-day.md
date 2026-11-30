@@ -1,8 +1,9 @@
 # Assembly day: build, flash and test the five FormCoach wearables
 
 One page for the build session. Print it or keep it open on one laptop per station. Firmware
-v1.1.1 (`firmware/`) is verified end to end on K1 (ADR-0024, ADR-0025); kits flashed with 1.1.0
-read about 4 g at rest and must be re-flashed. Keep a notes file open for anything that differs.
+v1.1.2 (`firmware/`) is current: 1.1.1 is verified end to end on K1 (ADR-0024, ADR-0025) and
+1.1.2 only changes the BLE name (ADR-0037); kits flashed with 1.1.0 read about 4 g at rest, and
+kits on 1.1.1 or older all advertise `FormCoach-8428`, so re-flash both. Keep a notes file open for anything that differs.
 Wiring: `docs/03-hardware.md` §2 (this page repeats it). Bring-up details and the WSL2 USB
 path: `.claude/skills/firmware-bringup/SKILL.md`.
 
@@ -94,7 +95,7 @@ make fw-monitor PORT=COM5                         # 115200 baud; press RESET aft
 ```
 Expected (bare board):
 ```
-# FormCoach fw 1.1.1  chip=ESP32-S3 rev=0
+# FormCoach fw 1.1.2  chip=ESP32-S3 rev=0
 # sample=19 B batch=99 B status=12 B rate=50 Hz
 # flash app=643168
 # bmi160 NOT FOUND at 0x00
@@ -102,10 +103,10 @@ Expected (bare board):
 # gate: tflm ok arena=6196 in=600 B classes=6        <- or "# gate: motion-energy rule" (see §5)
 # gate: int8 CNN (TFLite Micro)
 # ble addr=28:84:85:b3:8f:05 advData=1 scanData=1 start=1
-# ble advertising as FormCoach-8428
+# ble advertising as FormCoach-8F05                    <- last two bytes of the ble addr
 t_ms,ax,ay,az,gx,gy,gz,flags,seq
 ```
-(real output from the first board, 2026-10-08; `make device-check PORT=… KIT=K1` prints
+(real output from the first board, 2026-10-08, with the 1.1.2 name; `make device-check PORT=… KIT=K1` prints
 PASS for banner/gate/ble/ping and FAIL for imu/rate on a bare board, which is correct.)
 - [ ] port found · [ ] banner as above · [ ] LED mostly off with a brief flash once a second
   (slow blink = advertising; polarity verified 2026-10-08) · [ ] phone sees `FormCoach-XXXX` in
@@ -122,7 +123,7 @@ the banner and 8 s of samples, and prints PASS/FAIL per check; `uv sync --extra 
 make device-check PORT=COM5 KIT=K1                 # = uv run formcoach device check --port COM5 --kit K1
 ```
 ```
-  [PASS] banner       firmware 1.1.1
+  [PASS] banner       firmware 1.1.2
   [PASS] imu          bmi160 ok at 0x69
   [PASS] gate         tflm arena=… B
   [PASS] ble          FormCoach-XXXX
@@ -182,7 +183,7 @@ uv run formcoach record --source ble --subject S1 --exercise curl --duration 30
 - Serial drops with BLE connected → note it (serial + BLE at 50 Hz is an open question).
 
 **Step 7 — register and archive (C)**: row in `docs/devices.md` (kit, owner, MAC from nRF
-Connect, BLE name, IMU addr, `1.1.1`, calibration date, issues); save the boot log as
+Connect, BLE name, IMU addr, `1.1.2`, calibration date, issues); save the boot log as
 `reports/logs/<kit>_boot.log` (copy the monitor output) — `formcoach eval device --log` turns
 it into `reports/device.md`; take photos of the wiring for `docs/wiring-guide.md`.
 
