@@ -41,6 +41,29 @@ RE_SESSION = re.compile(r"#\s*session (start|stop) id=(\d+)")
 RE_CALIB = re.compile(r"#\s*calibrated g=")
 
 
+def _since_last_boot(lines: list[str]) -> list[str]:
+    """The lines from the last ``# FormCoach fw`` banner on, or all lines if there is none.
+
+    The board streams whether or not anyone is reading, so samples from before the self-test's
+    reset can still be queued in the USB link when the port opens. They carry the old uptime
+    (``t_ms`` ≈ 197 000 on K5, 2026-11-29) and made the duration negative.
+    """
+    for i in range(len(lines) - 1, -1, -1):
+        if RE_FW.search(lines[i]):
+            return lines[i:]
+    return lines
+
+
+def sample_clock(lines: list[str]) -> float:
+    """Seconds from the first sample after the last boot banner to the latest sample.
+
+    This is the clock :func:`analyze` measures ``phases`` on; :func:`run_live` uses it to stamp
+    the start and end of each interactive phase, so both agree on where zero is.
+    """
+    t = [s.t_ms for ln in _since_last_boot(lines) if (s := protocol.parse_serial_line(ln))]
+    return (t[-1] - t[0]) / 1000.0 if t else 0.0
+
+
 @dataclass
 class Check:
     name: str
@@ -76,8 +99,9 @@ def analyze(
     """Turn captured serial lines into a :class:`Report`.
 
     ``phases`` maps ``"button"``/``"shake"`` to ``(t_start_s, t_end_s)`` windows on the sample
-    clock (``t_ms / 1000`` of the first sample = 0) during which the button was held / the board
-    was shaken; ``live_pong`` records whether ``# pong`` answered a ping (live runs only).
+    clock (``t_ms / 1000`` of the first sample = 0; see :func:`sample_clock`) during which the
+    button was held / the board was shaken; ``live_pong`` records whether ``# pong`` answered a
+    ping (live runs only). Lines before the last boot banner are ignored.
     """
     rep = Report()
     dec = LineDecoder()
@@ -86,7 +110,7 @@ def analyze(
     gate_mode = None
     sessions = 0
     calibrated = False
-    for raw in lines:
+    for raw in _since_last_boot(list(lines)):
         ln = raw.rstrip("\r\n")
         if m := RE_FW.search(ln):
             rep.firmware = m.group(1)
@@ -308,7 +332,6 @@ def run_live(
     serial = _pyserial()
     lines: list[str] = []
     phases: dict[str, tuple[float, float]] = {}
-    t_first: float | None = None
     with serial.Serial(port, baud, timeout=0.2) as ser:
         ser.setDTR(False)
         ser.setRTS(True)  # pulse the auto-reset circuit so the banner is captured
@@ -320,7 +343,7 @@ def run_live(
         pong = False
 
         def pump(until: float):
-            nonlocal t_first, pong
+            nonlocal pong
             while time.monotonic() < until:
                 raw = ser.readline().decode("ascii", errors="replace")
                 if not raw:
@@ -328,35 +351,22 @@ def run_live(
                 lines.append(raw)
                 if "# pong" in raw:
                     pong = True
-                if t_first is None and protocol.parse_serial_line(raw) is not None:
-                    t_first = protocol.parse_serial_line(raw).t_ms / 1000.0
-
-        def sample_clock() -> float:
-            last = next(
-                (
-                    protocol.parse_serial_line(ln)
-                    for ln in reversed(lines)
-                    if protocol.parse_serial_line(ln)
-                ),
-                None,
-            )
-            return (last.t_ms / 1000.0 - (t_first or 0.0)) if last else 0.0
 
         say(f"capturing {duration_s:.0f} s — keep the board flat and still on the desk")
         pump(t_start + duration_s)
         if interactive:
             say("now PRESS the button briefly (short press = session toggle)…")
-            a = sample_clock()
+            a = sample_clock(lines)
             pump(time.monotonic() + 4.0)
-            phases["button"] = (a, sample_clock())
+            phases["button"] = (a, sample_clock(lines))
             say("now HOLD the button for 3 s (calibration); keep the board flat…")
-            a = sample_clock()
+            a = sample_clock(lines)
             pump(time.monotonic() + 6.0)
-            phases["hold"] = (a, sample_clock())
+            phases["hold"] = (a, sample_clock(lines))
             say("now SHAKE the board for 4 s…")
-            a = sample_clock()
+            a = sample_clock(lines)
             pump(time.monotonic() + 5.0)
-            phases["shake"] = (a, sample_clock())
+            phases["shake"] = (a, sample_clock(lines))
             say("done; keep still for 2 s")
             pump(time.monotonic() + 2.0)
     rep = analyze(lines, phases or None, live_pong=pong)
