@@ -1,0 +1,75 @@
+{
+  "checks": [
+    {
+      "name": "banner",
+      "ok": true,
+      "detail": "firmware 1.1.2",
+      "value": null
+    },
+    {
+      "name": "imu",
+      "ok": true,
+      "detail": "bmi160 ok at 0x69",
+      "value": null
+    },
+    {
+      "name": "gate",
+      "ok": true,
+      "detail": "tflm arena=6196 B",
+      "value": 6196
+    },
+    {
+      "name": "ble",
+      "ok": true,
+      "detail": "FormCoach-BB69",
+      "value": null
+    },
+    {
+      "name": "ping",
+      "ok": true,
+      "detail": "'# pong' received",
+      "value": null
+    },
+    {
+      "name": "rate",
+      "ok": true,
+      "detail": "50.1 Hz over 9.7 s (484 samples)",
+      "value": 50.10351966873706
+    },
+    {
+      "name": "drops",
+      "ok": true,
+      "detail": "0 dropped, 10 bad lines",
+      "value": 0
+    },
+    {
+      "name": "gravity",
+      "ok": true,
+      "detail": "|a| = 0.976 g at rest (expect 1.0)",
+      "value": 0.9763394176991057
+    },
+    {
+      "name": "gyro_bias",
+      "ok": true,
+      "detail": "max |gyro mean| = 4 LSB (0.1 dps)",
+      "value": 3.803719008264463
+    },
+    {
+      "name": "inference",
+      "ok": true,
+      "detail": "median 13.39 ms, max 13.55 ms (16 inferences)",
+      "value": 13.39
+    }
+  ],
+  "firmware": "1.1.2",
+  "ble_name": "FormCoach-BB69",
+  "imu_address": "0x69",
+  "flash_bytes": 643792,
+  "arena_bytes": 6196,
+  "n_samples": 484,
+  "duration_s": 9.66,
+  "kit": "K5",
+  "port": "/dev/ttyACM0",
+  "when": "2026-11-29T20:44:33",
+  "passed": true
+}
