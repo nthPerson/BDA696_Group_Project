@@ -5,7 +5,49 @@ questions, blockers. This is how teammates and future Claude Code sessions pick 
 Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-START-HERE.md`.
 
 **Current phase:** Phase 4 (Nov 18 – Dec 9) · **Current checkpoint:** 1–3 + software of 4–6 merged; FormCoach Bench built on `feat/bench` (not yet run on hardware) → hardware checklist, team recordings, report
-**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, battery runtime test pending; fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** no recorded decision (the draft treats it as in scope)
+**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, > 30 min on battery and recharges (2026-12-01); fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** no recorded decision (the draft treats it as in scope)
+
+---
+
+## 2026-12-01 — K5 battery result; docs follow-up to fw 1.1.2 (Claude Code with Robert)
+
+### What changed
+- **K5 battery (Robert):** after the cell recovered on USB, K5 ran **more than 30 minutes of
+  active use** on one charge (not run to empty, so a lower bound) and then took a recharge over
+  USB. Recorded in `docs/devices.md` and the `docs/05-roadmap.md` battery item (still open: no
+  run to empty, no per-workout figure yet).
+- **Charge LED settled (ADR-0039):** with USB in and the switch ON it blinks red while charging
+  and goes off when full; switching ON → OFF with USB in gives solid red for a few seconds, then
+  off. `docs/assembly-day.md` step 5 (no longer a **(verify)**), a troubleshooting row, and
+  `docs/03-hardware.md` §2 assembly step (4) say so.
+- `docs/howto/bench.md` §9 and `docs/howto/ble-viewer.md` now expect **fw 1.1.2** (missed in
+  PR #22).
+- PRs #20, #21, #22 merged; their branches and worktrees removed.
+
+### Found earlier, answered here
+- **The pytest hang also happens on Linux** (answers the open question in the entry below):
+  Robert's WSL2 box, 2026-11-29, a `make test` run sat 48 min at 0% CPU. pytest's
+  `faulthandler_timeout` stack showed `PoseLandmarker.__del__` → `close()` waiting forever on
+  MediaPipe's dispatcher, run by garbage collection inside `test_cli_end_to_end_on_a_video`
+  after `test_video_headless_smoke_with_the_real_model` left a landmarker open. Root cause:
+  `pose/landmarker.py` `make_landmarker()` returns a `detect` closure and never closes the
+  `PoseLandmarker`, so every run leaks one until GC. Not CI (no model downloaded there). This
+  note was meant for the 2026-11-29 entry but was pushed after PR #21 was merged.
+
+### Next
+- **PR #25** (`fix/close-pose-landmarker`) fixes it: `make_landmarker()` returns a
+  `PoseDetector` with `close(timeout=None)`, and `pose extract`, `demo` and the Bench each close
+  the one they made (the Bench within the 3 s shutdown limit). With the model downloaded,
+  `test_live_cli.py` hung 3/3 on `main`'s code and passes 5/5 with the fix; `make lint test`
+  545 passed, 1 skipped, nothing deselected. Once merged, the `--deselect` workaround can go.
+- Robert: re-flash K4 to 1.1.2; teammates re-flash K1–K3 and update their rows; hand K5 to Bryce.
+- Battery: one run to empty with the BLE stream on, for the report's "battery life per workout".
+
+### Open questions
+- None new.
+
+### Blockers
+- None.
 
 ---
 
@@ -56,6 +98,7 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ### Open questions
 - Robert: do the two above fail on Linux/Windows or in CI too, or only on macOS?
+  → The hang: also on Linux (WSL2), 2026-11-29; see the 2026-12-01 entry with Robert above.
 
 ### Blockers
 - None.

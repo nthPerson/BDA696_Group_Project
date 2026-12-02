@@ -677,3 +677,20 @@ open forward-jump case (STATUS 2026-11-19) as a known limit. Takes kept before t
 `warnings` key. Tests: `tests/test_capture.py` (a late sample and a late notification, the
 `meta.json` warnings of every kind, a `meta.json` that cannot be rewritten). Synthetic sources
 only; not yet seen on a real kit.
+
+## ADR-0039 · Charge LED behaviour settled: red blinking while charging, off when full · 2026-12-01 · accepted
+
+Context: `docs/assembly-day.md` step 5 left the XIAO's charge LED as a **(verify)** ("note its
+colour and whether it turns off when full"). Observed by Robert on K5 (2026-12-01), USB in:
+with the switch ON the LED **blinks red while the cell charges and goes off when it is full**;
+moving the switch from ON to OFF gives a **solid red** LED for a few seconds, then off. The
+switch is in series with the cell's + lead (`docs/03-hardware.md` §2), so with it OFF the
+charger sees no cell.
+
+Decision: the runbook and `docs/03-hardware.md` describe this behaviour; "charges over USB" is
+ticked on red blinking with the switch ON, and a troubleshooting row says an unlit LED means
+"full" only with the switch ON. Note that red blinking is the normal charging state here, not
+a fault.
+
+Consequences: observed on one board (K5); other kits are expected to match (same XIAO model and
+charger) and the runbook asks for the check on each.

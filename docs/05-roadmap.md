@@ -39,7 +39,7 @@ Working weeks run late September → early December 2026. Course deliverable due
 - [ ] Team validation recordings (~1 h) per `docs/04-datasets.md` §6; `eval transfer` (recording tool built: Bench capture, `docs/recording-protocol.md` rewritten for it; not yet piloted on a kit; `eval transfer` still a stub)
 - [~] `eval gating` (always-on / energy / laptop done on the replay fixture) · [ ] device gate on recorded sessions
 - [ ] `eval pose-ablation` (Lite / Full / Heavy; YOLO11n-pose optional)
-- [ ] `eval latency`, `eval device`, battery test (Bench takes record the cue latency per rep; no `eval latency` table yet)
+- [ ] `eval latency`, `eval device`, battery test (Bench takes record the cue latency per rep; no `eval latency` table yet; battery: K5 ran > 30 min of active use on one charge, 2026-12-01, a lower bound, not run to empty)
 - [ ] **Go/no-go on the vision path (~Nov 3)**: if rep segmentation agreement or rule validity is unacceptable, switch to the fallback in `docs/02-system-design.md` §9
 - [ ] Feature freeze ~Nov 10; `make eval` regenerates every table and figure
 - [ ] Streamlit session dashboard v1: superseded by the Bench's review page (ADR-0035); not started. Dockerfile for the replay path
