@@ -54,7 +54,8 @@ def test_real_landmarker_starts_on_this_machine():
     code = (
         "import numpy as np\n"
         "from formcoach.pose.landmarker import make_landmarker\n"
-        "img, world = make_landmarker('lite')(np.zeros((480, 640, 3), np.uint8), 0)\n"
+        "with make_landmarker('lite') as detect:\n"
+        "    img, world = detect(np.zeros((480, 640, 3), np.uint8), 0)\n"
         "assert img is None and world is None\n"
         "print('ok')\n"
     )
