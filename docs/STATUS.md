@@ -35,8 +35,11 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
   note was meant for the 2026-11-29 entry but was pushed after PR #21 was merged.
 
 ### Next
-- Close the landmarker when a run ends (`make_landmarker` / the live loop), with a test; then
-  drop the `--deselect` workaround.
+- **PR #25** (`fix/close-pose-landmarker`) fixes it: `make_landmarker()` returns a
+  `PoseDetector` with `close(timeout=None)`, and `pose extract`, `demo` and the Bench each close
+  the one they made (the Bench within the 3 s shutdown limit). With the model downloaded,
+  `test_live_cli.py` hung 3/3 on `main`'s code and passes 5/5 with the fix; `make lint test`
+  545 passed, 1 skipped, nothing deselected. Once merged, the `--deselect` workaround can go.
 - Robert: re-flash K4 to 1.1.2; teammates re-flash K1–K3 and update their rows; hand K5 to Bryce.
 - Battery: one run to empty with the BLE stream on, for the report's "battery life per workout".
 
