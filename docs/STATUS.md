@@ -9,6 +9,59 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-01 — Bench capture: late IMU samples, warnings in `meta.json` (Claude Code with Christian)
+
+### What changed
+- Branch `fix/capture-warnings` closes two of the four known issues in the 2026-11-19 entry
+  (ADR-0038):
+  - **A late IMU sample is no longer a clock restart.** `Take._imu_table` started a new
+    device-clock segment at any step back in device time, so one sample or one BLE notification
+    (5 samples) arriving out of order gave a "device clock restarted" warning and a second clock
+    fit. Now only a step back of more than 1 s (`LATE_SAMPLE_MAX_S`) is a restart; a smaller one
+    is put back in its place in device time, so it is kept and `dropped` stays 0.
+  - **Keep's warnings are saved.** `meta.json` has a new `warnings` key (sentences, `[]` when
+    none). The `sets.csv` and session-check warnings, raised after `meta.json` is written, are
+    added by `Take.save_warnings`, which rewrites `meta.json` through a temporary file and never
+    loses the take. Takes kept before today have no `warnings` key.
+- Docs: `docs/02-system-design.md` (take schema), `docs/howto/bench.md` §5, ADR-0038.
+
+### Verified, and how
+- Tests first, watched failing on `main`'s code: a `LateWatch` fake (one late sample, one late
+  notification) and `meta.json` `warnings` assertions on a clean take, a clock restart, IMU left
+  out, `sets.csv` and session-check failures, and a `meta.json` that cannot be rewritten.
+  The boundary test (`_clock_segments`, exactly 1 s back is late) was added after the fix as a
+  pin. An independent review (the `formcoach-reviewer` agent) found no code bug; its one
+  finding, a stale "could not save" sentence surviving a later good save, is fixed with a test.
+- `make lint` clean. pytest, with the `bench` extra installed: 530 passed, 1 skipped
+  (TensorFlow), 1 failed (the Bench timing test below, which fails on `main` too); the two
+  real-model tests in `test_live_cli.py` pass when run on their own (see below). Node: 109/109.
+- Synthetic sources only: no real kit (Christian's board still reads no IMU).
+
+### Next
+- **A teammate with a working kit or `make bench ARGS="--fake"`:** the smoke test in the PR
+  description (Keep a take, read `meta.json` `warnings`, force a `sets.csv` warning, replay).
+- Still open from 2026-11-19: a connect started while recording leaves that take without IMU
+  (`bench/controller.py`); a forward jump or one corrupt watch time is not split
+  (`app/capture.py`). New limit (ADR-0038): another kit within 1 s of the same uptime taking
+  over the link is read as late samples, not a restart.
+
+### Found while testing (already on `main` at 0239946, not changed here)
+- **The suite can hang on a Mac with the pose model downloaded.** In `tests/test_live_cli.py`
+  the two real-model tests pass, then MediaPipe's `PoseLandmarker.__del__` → `close()`
+  deadlocks when garbage collection runs it (in a later test, or at exit). Seen on macOS
+  (MediaPipe from `uv.lock`); without `models/pose_landmarker_lite.task` the two tests skip
+  and nothing hangs. Workaround: run them on their own, or deselect them.
+- `tests/test_bench_server.py::test_two_clients_both_receive_and_a_stalled_client_does_not_slow_the_session`
+  fails every time on macOS (`124 >= 125` frames received), on `main` as on this branch.
+
+### Open questions
+- Robert: do the two above fail on Linux/Windows or in CI too, or only on macOS?
+
+### Blockers
+- None.
+
+---
+
 ## 2026-11-29 — K5 flashed and validated; unique BLE names (fw 1.1.2); self-test fix (Claude Code with Robert)
 
 ### What changed

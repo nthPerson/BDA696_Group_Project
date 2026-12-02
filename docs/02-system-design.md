@@ -162,9 +162,12 @@ Config-driven (`rules.yaml`), multi-label per rep, every rule outputs `{code, se
   `t_source` (the frame source's own time, s). `meta.json`: the `SessionRecorder` keys (`source` is the watch link's
   kind: `ble`, `serial`, `fake` or `none`) plus `bench`, `labels`, `arm`, `expected_reps`, `clock` (`offset_s`,
   `drift`, `residual_ms`, `n`, `method`, `t0_mono`, and `segments`: one fit per device-clock segment when the watch's
-  clock restarted mid-take), `rules`, `rules_doc` (the rules document the session judged with), `overrides`,
-  `gate_source`, `model`, `kit`, `frame_source` (`camera N`, `video NAME`, `fake`), `summary` (with the median cue
-  latency `latency_ms_median`) and `latency` (every confirmed cue: `arm`, `rep_id`, `latency_ms`). No video is written.
+  clock restarted mid-take, i.e. went back more than 1 s; a smaller step back is a late sample, put back in its place),
+  `rules`, `rules_doc` (the rules document the session judged with), `overrides`, `gate_source`, `model`, `kit`,
+  `frame_source` (`camera N`, `video NAME`, `fake`), `summary` (with the median cue latency `latency_ms_median`),
+  `latency` (every confirmed cue: `arm`, `rep_id`, `latency_ms`) and `warnings` (the warnings Keep showed, as
+  sentences; `[]` when none; all of them unless `meta.json` itself could not be rewritten, which Keep then says;
+  takes kept before 2026-12-01 have no `warnings` key). No video is written.
 
 ## 5. Data schema (common across datasets)
 

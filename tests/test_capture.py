@@ -151,6 +151,7 @@ def test_take_writes_all_files_with_one_time_base(tmp_path):
     assert meta["gate_source"] == "device" and meta["rules"] == "webcam"
     assert meta["overrides"] == {}
     assert meta["device"] == "FormCoach-TEST"
+    assert meta["warnings"] == [] and out["warnings"] == []
     for key in ("subject", "exercise", "placement", "session_id", "n_samples", "dropped"):
         assert key in meta, key
     assert meta["n_samples"] == len(imu) and meta["summary"]["frames"] == len(recorded)
@@ -459,6 +460,8 @@ def test_a_written_take_is_kept_when_sets_csv_cannot_be_updated(tmp_path):
     assert rig.session.capture_state == "idle"
     assert len(out["warnings"]) == 1 and "sets.csv" in out["warnings"][0]
     assert rig.capture_events()[-1].payload["warnings"] == out["warnings"]
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert meta["warnings"] == out["warnings"]  # written after the folder was in place
     assert not list((tmp_path / "S1").glob(".*"))  # no partial folder or temp file left
     with pytest.raises(RuntimeError):
         rig.session.discard_capture()  # the take is no longer held
@@ -472,6 +475,64 @@ def test_a_written_take_is_kept_when_sets_csv_cannot_be_updated(tmp_path):
     assert (tmp_path / "S1" / "20261118-141600" / "meta.json").is_file()
     assert rig.session.capture_state == "idle"
     assert "sets.csv" in out["warnings"][0]
+
+
+def test_a_take_is_kept_when_its_warnings_cannot_be_added_to_meta_json(tmp_path, monkeypatch):
+    def broken(*_a, **_k):
+        raise OSError("read-only")
+
+    (tmp_path / "S1" / "sets.csv").mkdir(parents=True)  # a warning after meta.json is written
+    monkeypatch.setattr("formcoach.app.capture._save_warnings", broken)
+    rig = Rig()
+    rig.session.start_capture(labels())
+    rig.run(1.0)
+    rig.session.stop_capture()
+    out = rig.session.keep_capture(true_reps=3, root=tmp_path)
+    folder = tmp_path / "S1" / "20261118-141500"
+    assert rig.session.capture_state == "idle" and (folder / "meta.json").is_file()
+    assert len(out["warnings"]) == 2 and "sets.csv" in out["warnings"][0]
+    assert "meta.json" in out["warnings"][1] and "read-only" in out["warnings"][1]
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert meta["warnings"] == []  # as written before the folder was renamed into place
+
+
+def test_a_later_save_of_the_warnings_drops_an_earlier_could_not_save(tmp_path, monkeypatch):
+    from formcoach.app import capture
+
+    real, calls = capture._save_warnings, []
+
+    def flaky(folder, warnings):  # the first rewrite fails, the second works
+        calls.append(list(warnings))
+        if len(calls) == 1:
+            raise OSError("busy")
+        real(folder, warnings)
+
+    def broken(_folder):
+        raise KeyError("flags")
+
+    (tmp_path / "S1" / "sets.csv").mkdir(parents=True)
+    monkeypatch.setattr(capture, "_save_warnings", flaky)
+    monkeypatch.setattr("formcoach.app.session.session_check.check", broken)
+    rig = Rig()
+    rig.session.start_capture(labels())
+    rig.run(1.0)
+    rig.session.stop_capture()
+    out = rig.session.keep_capture(true_reps=3, root=tmp_path)
+    assert len(calls) == 2
+    assert len(out["warnings"]) == 2 and "sets.csv" in out["warnings"][0]
+    assert out["warnings"][1].startswith("session check failed")
+    meta = json.loads((tmp_path / "S1" / "20261118-141500" / "meta.json").read_text("utf-8"))
+    assert meta["warnings"] == out["warnings"]
+
+
+def test_only_a_step_back_of_over_one_second_starts_a_clock_segment():
+    from formcoach.app.capture import LATE_SAMPLE_MAX_S, _clock_segments
+
+    assert LATE_SAMPLE_MAX_S == 1.0
+    t = np.array([10.0, 10.5, 9.5, 11.0, 9.75, 10.0, 9.5, 10.25])
+    # 9.5 is exactly 1 s behind 10.5: late; 9.75 is 1.25 s behind 11.0: a restart;
+    # the second 9.5 is late within the new segment
+    assert _clock_segments(t).tolist() == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
 def test_a_written_take_is_kept_when_the_session_check_fails(tmp_path, monkeypatch):
@@ -490,6 +551,8 @@ def test_a_written_take_is_kept_when_the_session_check_fails(tmp_path, monkeypat
     assert out["warnings"] == ["session check failed: KeyError: 'flags'"]
     assert out["check"] == {"problems": out["warnings"]}
     assert rig.capture_events()[-1].payload["warnings"] == out["warnings"]
+    meta = json.loads((tmp_path / "S1" / "20261118-141500" / "meta.json").read_text("utf-8"))
+    assert meta["warnings"] == out["warnings"]
 
 
 def test_a_failed_folder_write_keeps_the_take_in_review(tmp_path, monkeypatch):
@@ -556,11 +619,54 @@ def test_a_device_clock_restart_mid_take_keeps_the_take(tmp_path):
     assert abs(segments[0]["offset_s"] - BOOT) < 0.04
     assert abs(segments[1]["offset_s"] - (T0 + 4.5)) < 0.04
     assert meta["clock"]["offset_s"] in (segments[0]["offset_s"], segments[1]["offset_s"])
+    assert meta["warnings"] == out["warnings"]
     assert summary["dropped"] == 0 and 49.0 < summary["rate_hz"] < 51.0
 
     again = pipeline.run_replay(folder)  # as recorded
     assert again.summary["as_recorded"] is True and again.summary["arms"] == totals
     assert pipeline.run_replay(folder, gate="energy").summary["gate"] == "energy"
+
+
+class LateWatch(Watch):
+    """A :class:`Watch` whose samples taken in the laptop-time window ``[T0 + late_at,
+    T0 + late_at + span)`` arrive late: held back, then delivered after the newer samples of the
+    first poll past the window, stamped with that poll's arrival time (an out-of-order sample or
+    BLE notification; nothing restarted)."""
+
+    def __init__(self, clock, *, late_at: float, span: float, **kw):
+        super().__init__(clock, **kw)
+        self.window = (T0 + late_at, T0 + late_at + span)
+        self.held: list[SISample] = []
+
+    def poll(self):
+        out = []
+        for s in super().poll():
+            (self.held if self.window[0] <= self.boot + s.t < self.window[1] else out).append(s)
+        if self.held and out and self.boot + out[-1].t >= self.window[1]:
+            now = self.clock()
+            for s in self.held:
+                s.t_arrival = now
+            out += self.held
+            self.held = []
+        return out
+
+
+@pytest.mark.parametrize("span", [0.02, 0.1], ids=["one-sample", "one-notification"])
+def test_a_late_sample_is_put_in_place_not_taken_for_a_clock_restart(tmp_path, span):
+    rig = Rig(board=lambda c: LateWatch(c, late_at=3.0, span=span))
+    rig.session.start_capture(labels())
+    rig.run(6.0)
+    summary = rig.session.stop_capture()
+    out = rig.session.keep_capture(true_reps=None, root=tmp_path)
+
+    assert not [w for w in out["warnings"] if "device clock restarted" in w]
+    folder = tmp_path / "S1" / "20261118-141500"
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert len(meta["clock"]["segments"]) == 1
+    imu = pd.read_parquet(folder / "imu.parquet")
+    assert (np.diff(imu["t"].to_numpy()) > 0).all()
+    assert (np.diff(imu["seq"].to_numpy()) == 1).all()  # the late samples are kept, in order
+    assert summary["dropped"] == 0 and 49.0 < summary["rate_hz"] < 51.0
 
 
 def test_imu_that_fails_validation_is_left_out_with_a_warning(tmp_path, monkeypatch):
@@ -588,7 +694,7 @@ def test_imu_that_fails_validation_is_left_out_with_a_warning(tmp_path, monkeypa
     assert len(pd.read_parquet(folder / "frames.parquet")) == 60
     assert any("IMU samples" in w and "monotonic" in w for w in out["warnings"])
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    assert meta["n_samples"] == 0
+    assert meta["n_samples"] == 0 and meta["warnings"] == out["warnings"]
 
 
 def test_the_watch_cannot_change_while_a_take_is_recording(tmp_path):

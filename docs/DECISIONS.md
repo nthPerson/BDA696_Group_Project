@@ -650,3 +650,30 @@ FormCoach-BB69`, self-test PASS, calibration kept in NVS). The laptop matches on
 is unchanged. Every kit must be re-flashed to get a unique name, and its `docs/devices.md` row
 changes; the Bench's kit labels (`~/.formcoach/kits.json`) are keyed by the BLE identifier, not
 the name, so they carry over.
+
+## ADR-0038 · Bench capture: a late IMU sample is not a clock restart; Keep's warnings go in `meta.json` · 2026-12-01 · accepted
+
+Context: two known issues from the Bench's last review (STATUS 2026-11-19). (a) `Take._imu_table`
+started a new device-clock segment at *any* backward step of device time, so one sample (or one
+BLE notification of `protocol.BATCH_SAMPLES` = 5) arriving out of order produced a "device clock
+restarted" warning and a spurious second clock fit. (b) The warnings shown at Keep (restarted
+clock, IMU left out, `sets.csv` not updated, session check failed) were never written to the take,
+so they were lost once the page closed.
+
+Decision: (a) a step back of device time of more than `LATE_SAMPLE_MAX_S` = 1.0 s (ten
+notifications) is a restart; a smaller one is a late sample, which is sorted back into its place
+in device time within its segment (a repeated device time keeps the first to arrive). A reboot
+sends `t_ms` back to near 0, far more than 1 s behind a watch that has been running for a take.
+Alternatives: dropping late samples, rejected because the `seq` gap would then count as a dropped
+sample; "restart only if the next sample is also behind", rejected because a late notification is
+several samples. (b) `meta.json` gets `warnings` (a list of sentences, `[]` when none). Warnings
+known when `meta.json` is written go in directly; the `sets.csv` and session-check ones, raised
+after the folder is in place, are added by `Take.save_warnings`, which rewrites `meta.json`
+through a temporary file and never raises (if that fails, Keep's list says so).
+
+Consequences: a watch whose clock goes back by 1 s or less (another kit with almost the same
+uptime taking over the link) is now treated as late samples rather than a restart; this joins the
+open forward-jump case (STATUS 2026-11-19) as a known limit. Takes kept before this change have no
+`warnings` key. Tests: `tests/test_capture.py` (a late sample and a late notification, the
+`meta.json` warnings of every kind, a `meta.json` that cannot be rewritten). Synthetic sources
+only; not yet seen on a real kit.

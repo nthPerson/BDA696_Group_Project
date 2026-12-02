@@ -680,7 +680,8 @@ class LiveSession:
         fails. Each such failure is a plain sentence in ``warnings`` (empty when all went
         well), e.g. ``"could not update .../sets.csv: <reason>"`` or ``"session check failed:
         <reason>"``; in the second case ``check`` is ``{"problems": ["session check failed:
-        <reason>"]}``.
+        <reason>"]}``. The take's ``meta.json`` ``warnings`` holds the same list, unless
+        ``meta.json`` itself could not be rewritten (the list then ends saying so).
 
         Raises:
             RuntimeError: ``capture_state`` is not ``review``.
@@ -697,7 +698,7 @@ class LiveSession:
             report = session_check.check(folder)
         except Exception as exc:
             reason = f"session check failed: {type(exc).__name__}: {exc}"
-            warnings.append(reason)
+            warnings = take.save_warnings(folder, [*warnings, reason])
             report = {"problems": [reason]}
         self._take = None
         self.capture_state = "idle"
