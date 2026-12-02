@@ -16,7 +16,10 @@ the session calls only when the operator keeps the take. The folder follows
   ``vis_*`` on processed frames and ``t_source`` (the frame source's own time, s, which the
   pipeline was given);
 - ``meta.json``: the ``SessionRecorder`` keys, the labels, the clock fit (per device-clock
-  segment), the capture context, the take's summary and every cue latency (``latency``);
+  segment), the capture context, the take's summary, every cue latency (``latency``) and the
+  warnings Keep showed (``warnings``, a list of sentences; all of them unless ``meta.json``
+  itself could not be rewritten, which Keep then says; absent in takes kept before
+  2026-12-01);
 - one line appended to ``<root>/<subject>/sets.csv``.
 
 **One time base.** ``t`` in every file is seconds since the take's ``t0_mono`` on the session's
@@ -66,6 +69,10 @@ WINDOWS_RESERVED_NAMES = frozenset(
     ["CON", "PRN", "AUX", "NUL"] + [f"{p}{i}" for p in ("COM", "LPT") for i in range(1, 10)]
 )
 _SHIFTED_PAYLOAD_KEYS = ("t_start", "t_end")  # frame-clock times inside event payloads (s)
+# a sample this far (s) or less behind the latest device time is late, not a restarted clock:
+# ten BLE notifications of protocol.BATCH_SAMPLES; a reboot sends the clock back to about 0 s
+LATE_SAMPLE_MAX_S = 1.0
+_SAVE_FAILED = "could not save the warnings in "  # start of save_warnings' own sentence
 
 
 @dataclass
@@ -146,11 +153,13 @@ class Take:
     started (default now); it names the folder.
 
     **A device clock that restarts** (the kit reboots and the link reconnects, or another kit
-    takes over the link) is a backward jump of device time. The samples are split there into
-    segments, each segment's clock is fitted on its own, and a sample is kept only if its
-    laptop time is after every sample kept before it; ``meta.json`` ``clock`` holds the longest
-    segment's fit with every segment's in ``segments``, and :attr:`warnings` says where the
-    clock restarted.
+    takes over the link) is a backward jump of device time of more than
+    :data:`LATE_SAMPLE_MAX_S`. The samples are split there into segments, each segment's clock
+    is fitted on its own, and a sample is kept only if its laptop time is after every sample
+    kept before it; ``meta.json`` ``clock`` holds the longest segment's fit with every
+    segment's in ``segments``, and :attr:`warnings` says where the clock restarted. A smaller
+    backward step is a sample that arrived late (out of order): it is put back in its place
+    in device time, with no warning.
     """
 
     def __init__(
@@ -226,15 +235,18 @@ class Take:
 
     def _imu_table(self) -> _ImuTable:
         """The samples to write, on the laptop clock (see "A device clock that restarts" in the
-        class doc): repeats of a device time are dropped, a backward jump starts a segment,
-        each segment gets its own clock fit, and only samples later than every earlier kept
-        one are kept, so ``t`` is strictly increasing."""
+        class doc): a backward jump of over :data:`LATE_SAMPLE_MAX_S` starts a segment, a late
+        sample goes back in its place, a repeated device time is dropped (the first to arrive
+        is kept), each segment gets its own clock fit, and only samples later than every
+        earlier kept one are kept, so ``t`` is strictly increasing."""
         arr = np.array(self._imu, dtype=np.float64) if self._imu else np.zeros((0, 10))
         if not len(arr):
             return _ImuTable(arr, np.zeros(0), np.zeros(0, dtype=np.int64), [], [])
-        step = np.diff(arr[:, 0])
-        arr = arr[np.concatenate([[True], step != 0])]  # a repeated device time: dropped
-        segment = np.concatenate([[0], np.cumsum(np.diff(arr[:, 0]) < 0)])
+        segment = _clock_segments(arr[:, 0])
+        order = np.lexsort((arr[:, 0], segment))  # by segment, then device time (stable)
+        arr, segment = arr[order], segment[order]
+        new = np.concatenate([[True], (np.diff(arr[:, 0]) != 0) | (np.diff(segment) != 0)])
+        arr, segment = arr[new], segment[new]
         t = np.empty(len(arr))
         fits: list[ClockFit] = []
         starts: list[float] = []
@@ -299,7 +311,9 @@ class Take:
         code does not know, or cannot be read as CSV) the reason is added to :attr:`warnings`
         as a sentence and the method still returns the folder. A restarted device clock is a
         warning too, and IMU samples that still fail the IMUStream checks are left out
-        (``imu.parquet`` with no rows) with a warning rather than losing the take.
+        (``imu.parquet`` with no rows) with a warning rather than losing the take. The
+        warnings are also in ``meta.json`` ``warnings`` (see :meth:`save_warnings` for the
+        one case where they cannot be).
 
         Raises:
             FileExistsError: the folder already exists (nothing is written).
@@ -331,7 +345,21 @@ class Take:
             _append_set(sets_path, rows, self.session_id, self.labels, true_reps)
         except Exception as exc:  # the take is in place: never lose it over sets.csv
             self.warnings.append(f"could not update {sets_path}: {exc}")
+            self.warnings = self.save_warnings(final, self.warnings)  # meta.json is written
         return final
+
+    def save_warnings(self, folder: Path, warnings: Sequence[str]) -> list[str]:
+        """Make ``warnings`` the ``meta.json`` ``warnings`` of this take's written ``folder``,
+        for a warning raised after :meth:`write` wrote ``meta.json``; returns them. Never
+        raises: if ``meta.json`` cannot be rewritten it keeps its earlier list, and the
+        returned list ends with a sentence saying so. That sentence from an earlier call is
+        dropped first, so a later save that works leaves no stale "could not save"."""
+        out = [w for w in warnings if not w.startswith(_SAVE_FAILED)]
+        try:
+            _save_warnings(Path(folder), out)
+        except Exception as exc:  # the take is kept whatever happens to its meta.json
+            out.append(f"{_SAVE_FAILED}{Path(folder) / 'meta.json'}: {exc}")
+        return out
 
     def _imu_frame(self, rows: np.ndarray, t: np.ndarray):
         """The IMUStream table of ``rows`` (``(n, 10)``) at laptop times ``t`` (s)."""
@@ -444,6 +472,7 @@ class Take:
             "overrides": dict(ctx["overrides"] or {}),
             "summary": summary,
             "latency": list(self._latency),  # every confirmed cue: [{arm, rep_id, latency_ms}]
+            "warnings": list(self.warnings),  # so far; later ones are added by save_warnings
         }
 
 
@@ -469,6 +498,35 @@ def _dropped(seq: np.ndarray) -> int:
         return 0
     gaps = (np.diff(seq.astype(np.int64)) - 1) % 65536
     return int(gaps.clip(0, 32767).sum())
+
+
+def _save_warnings(folder: Path, warnings: list[str]) -> None:
+    """Rewrite ``folder/meta.json`` with ``warnings`` as its ``warnings``, through a temporary
+    file renamed into place, so ``meta.json`` is never left half-written."""
+    path = folder / "meta.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    meta["warnings"] = list(warnings)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(meta, indent=2, default=str), "utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _clock_segments(t_device: np.ndarray) -> np.ndarray:
+    """Each sample's device-clock segment (0, 1, …), samples in arrival order: a sample more
+    than :data:`LATE_SAMPLE_MAX_S` behind the latest device time (s) of its segment so far
+    starts the next segment (the clock restarted); a smaller backward step is a late sample
+    and stays in the segment."""
+    segment = np.zeros(len(t_device), dtype=np.int64)
+    k, latest = 0, -np.inf
+    for i, t in enumerate(t_device.tolist()):
+        if t < latest - LATE_SAMPLE_MAX_S:
+            k, latest = k + 1, t
+        latest = max(latest, t)
+        segment[i] = k
+    return segment
 
 
 def _read_sets(path: Path) -> list[list[str]]:
