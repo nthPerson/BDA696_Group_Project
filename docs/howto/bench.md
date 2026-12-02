@@ -139,7 +139,7 @@ session.run(scene.frames())  # returns when the frames end, or after session.sto
 ## 9. Hardware checklist (Robert, native Windows)
 
 - [ ] `uv run formcoach bench --camera 0` in PowerShell: lab console opens; video and skeleton move.
-- [ ] BLE: Scan lists the kit with a signal strength; Connect; health shows fw 1.1.1, ~50 Hz, 0 drops.
+- [ ] BLE: Scan lists the kit with a signal strength; Connect; health shows fw 1.1.2, ~50 Hz, 0 drops (fw 1.1.1 or older: re-flash, ADR-0037).
 - [ ] Disconnect and Connect again; switch the kit off and on: the log shows silent, then linked.
 - [ ] Identify flashes the right kit's LED; its kit label survives a restart. USB serial connects too.
 - [ ] Coach page on the second screen, full screen: counts, cue and state words readable at 2.5 m.
