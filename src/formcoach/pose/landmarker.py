@@ -13,6 +13,7 @@ Model files: ``pose_landmarker_{lite,full,heavy}.task`` under ``models/`` (gitig
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -110,8 +111,66 @@ def fetch_model(
     return dest
 
 
-def make_landmarker(variant: str = "lite", path: Path | None = None):
-    """A MediaPipe ``PoseLandmarker`` in VIDEO mode (needs ``uv sync --extra vision``)."""
+class PoseDetector:
+    """A pose detector that owns one MediaPipe ``PoseLandmarker``; made by :func:`make_landmarker`.
+
+    Call it as ``detect(frame_bgr, t_ms)`` → ``(image, world)``: ``image`` is (33, 4) float32
+    normalised ``x, y, z, visibility``, ``world`` is (33, 3) float32 metres, hip-centred; both
+    ``None`` when nobody is found. ``t_ms`` must increase from call to call (VIDEO mode).
+
+    Whoever makes it closes it, with :meth:`close` or ``with``. Leaving that to the garbage
+    collector can hang: MediaPipe's ``__del__`` → ``close()`` waits on MediaPipe's dispatcher and,
+    run by GC in the middle of unrelated code, may wait forever (STATUS 2026-12-01). ``close``
+    waits (optionally with a timeout) for a frame being detected on another thread, is
+    idempotent, and a closed detector raises ``RuntimeError`` instead of touching MediaPipe.
+    """
+
+    def __init__(self, landmarker, to_image: Callable[[np.ndarray], object]):
+        self._landmarker = landmarker
+        self._to_image = to_image  # BGR frame -> mp.Image
+        self._lock = threading.Lock()  # one frame at a time; close waits for it
+        self._closed = False
+
+    def __call__(self, frame_bgr: np.ndarray, t_ms: int):
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("pose detector is closed")
+            res = self._landmarker.detect_for_video(self._to_image(frame_bgr), t_ms)
+        if not res.pose_landmarks:
+            return None, None
+        lm = res.pose_landmarks[0]
+        wl = res.pose_world_landmarks[0]
+        img = np.array([[p.x, p.y, p.z, p.visibility] for p in lm], dtype=np.float32)
+        world = np.array([[p.x, p.y, p.z] for p in wl], dtype=np.float32)
+        return img, world
+
+    def close(self, timeout: float | None = None) -> bool:
+        """Release the ``PoseLandmarker``; safe to call twice and from another thread.
+
+        Waits for a frame being detected on another thread, at most ``timeout`` seconds
+        (``None``: as long as it takes). Returns ``True`` once closed, ``False`` if the wait
+        timed out; the landmarker is then left open (a stuck frame must not stall shutdown).
+        """
+        if not self._lock.acquire(timeout=-1 if timeout is None else max(timeout, 0.0)):
+            return False
+        try:
+            if not self._closed:
+                self._closed = True
+                self._landmarker.close()
+            return True
+        finally:
+            self._lock.release()
+
+    def __enter__(self) -> PoseDetector:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def make_landmarker(variant: str = "lite", path: Path | None = None) -> PoseDetector:
+    """A :class:`PoseDetector` over a MediaPipe ``PoseLandmarker`` in VIDEO mode (needs
+    ``uv sync --extra vision``). The caller closes it (:meth:`PoseDetector.close` or ``with``)."""
     try:
         import mediapipe as mp
         from mediapipe.tasks import python as mp_python
@@ -126,19 +185,12 @@ def make_landmarker(variant: str = "lite", path: Path | None = None):
         num_poses=1,
     )
     landmarker = mp_vision.PoseLandmarker.create_from_options(options)
-
-    def detect(frame_bgr: np.ndarray, t_ms: int):
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_bgr[:, :, ::-1].copy())
-        res = landmarker.detect_for_video(image, t_ms)
-        if not res.pose_landmarks:
-            return None, None
-        lm = res.pose_landmarks[0]
-        wl = res.pose_world_landmarks[0]
-        img = np.array([[p.x, p.y, p.z, p.visibility] for p in lm], dtype=np.float32)
-        world = np.array([[p.x, p.y, p.z] for p in wl], dtype=np.float32)
-        return img, world
-
-    return detect
+    return PoseDetector(
+        landmarker,
+        lambda frame_bgr: mp.Image(
+            image_format=mp.ImageFormat.SRGB, data=frame_bgr[:, :, ::-1].copy()
+        ),
+    )
 
 
 def open_video(path: Path) -> Iterator[tuple[int, float, np.ndarray]]:
@@ -209,7 +261,10 @@ def extract_video(
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
     detect = make_landmarker(variant)
-    results = extract_frames(open_video(video), detect)
+    try:
+        results = extract_frames(open_video(video), detect)
+    finally:
+        detect.close()
     results_to_parquet(results, out, session=video.stem)
     marker.write_text(f"{variant}\n", encoding="utf-8")
     return out

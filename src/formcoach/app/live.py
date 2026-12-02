@@ -338,7 +338,9 @@ def run_live_demo(
         raise ValueError(
             f"{where} has no rules for exercise {exercise!r}; it defines {sorted(engine.exercises)}"
         )
-    detector = detect if detect is not None else landmarker.make_landmarker(model)
+    # a detector made here is closed here (finally); an injected ``detect`` belongs to the caller
+    owned = landmarker.make_landmarker(model) if detect is None else None
+    detector = detect if detect is not None else owned
 
     frames = None
     link = None
@@ -384,6 +386,8 @@ def run_live_demo(
         # reader thread), and the camera light should go off when the user quits, not after.
         # ExitStack runs callbacks last-in-first-out and still runs the rest if one raises.
         with contextlib.ExitStack() as cleanup:
+            if owned is not None:  # registered first, so it runs last (it is quick)
+                cleanup.callback(owned.close)
             if link is not None:
                 cleanup.callback(link.close)
             if show is not None:

@@ -177,7 +177,17 @@ def build(
             f"{where} has no rules for exercise {exercise!r}; it defines {sorted(engine.exercises)}"
         )
 
+    def fake_watch(_id: str | None):
+        from formcoach.io.fake import FakeWatch
+
+        return FakeWatch(clock=clock, sleep=sleep)
+
+    links = LinkManager(kits_file=kits_file, clock=clock, factories={"fake": fake_watch})
+
+    # the MediaPipe detector is made after everything that can fail outside the try below;
+    # cleanup (or a failed build) closes it
     scene = None
+    detector = None
     if fake:
         from formcoach.pose.synthetic import FakeScene
 
@@ -187,14 +197,8 @@ def build(
         )
         detect = scene.detect
     else:
-        detect = landmarker.make_landmarker(model)
+        detect = detector = landmarker.make_landmarker(model)
 
-    def fake_watch(_id: str | None):
-        from formcoach.io.fake import FakeWatch
-
-        return FakeWatch(clock=clock, sleep=sleep)
-
-    links = LinkManager(kits_file=kits_file, clock=clock, factories={"fake": fake_watch})
     controller = None
     frames = None
     try:
@@ -240,6 +244,8 @@ def build(
 
             frames = camera_mod.open_camera(int(camera))
     except BaseException:
+        if detector is not None:  # no session thread yet, so nothing is mid-frame
+            detector.close()
         if controller is not None:
             controller.close()
         links.disconnect()
@@ -250,6 +256,8 @@ def build(
         # second); each step runs even if an earlier one raises
         with contextlib.ExitStack() as stack:
             stack.callback(links.disconnect)
+            if detector is not None:  # waits for a frame still in flight, as long as the join
+                stack.callback(detector.close, timeout=JOIN_S)
             stack.callback(controller.close)
             close = getattr(frames, "close", None)
             if close is not None:
