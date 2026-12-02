@@ -74,10 +74,12 @@ changed while recording.
 
 The folder holds `imu.parquet`, `pose.parquet`, `events.parquet`, `frames.parquet` and `meta.json` (labels,
 `clock` fit with `residual_ms` and `segments`, `rules` and `rules_doc`, overrides, gate source, `source` (link
-kind), `frame_source`, pose model, camera, firmware, kit, laptop, summary, `latency`). No video is written.
-Frames and IMU share one laptop clock: `t` is seconds from the take's start (a restarted watch clock is fitted
-per segment; Keep warns). While recording, pose runs on every frame; counting still follows the gate. Cue
-delays are recorded only while the coach page is visible, for cues shown as their rep completed.
+kind), `frame_source`, pose model, camera, firmware, kit, laptop, summary, `latency`, and `warnings`: the
+warnings Keep showed, `[]` when none; if `meta.json` itself cannot be rewritten, Keep says so). No video is
+written. Frames and IMU share one laptop clock: `t` is seconds from the take's start (a restarted watch clock is
+fitted per segment and Keep warns; a sample that only arrived late is put back in its place without a warning).
+While recording, pose runs on every frame; counting still follows the gate. Cue delays are recorded only while
+the coach page is visible, for cues shown as their rep completed.
 
 ## 6. Replay a take
 
