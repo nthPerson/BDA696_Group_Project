@@ -15,8 +15,11 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 - **K5 battery (Robert):** after the cell recovered on USB, K5 ran **more than 30 minutes of
   active use** on one charge (not run to empty, so a lower bound) and then took a recharge over
   USB. Recorded in `docs/devices.md` and the `docs/05-roadmap.md` battery item (still open: no
-  run to empty, no per-workout figure yet). The charge LED's colour and behaviour were not noted,
-  so the step 5 **(verify)** in `docs/assembly-day.md` stays open.
+  run to empty, no per-workout figure yet).
+- **Charge LED settled (ADR-0039):** with USB in and the switch ON it blinks red while charging
+  and goes off when full; switching ON → OFF with USB in gives solid red for a few seconds, then
+  off. `docs/assembly-day.md` step 5 (no longer a **(verify)**), a troubleshooting row, and
+  `docs/03-hardware.md` §2 assembly step (4) say so.
 - `docs/howto/bench.md` §9 and `docs/howto/ble-viewer.md` now expect **fw 1.1.2** (missed in
   PR #22).
 - PRs #20, #21, #22 merged; their branches and worktrees removed.

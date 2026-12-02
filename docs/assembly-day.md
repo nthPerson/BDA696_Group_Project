@@ -164,9 +164,13 @@ after RESET the banner says `# calibration loaded from NVS`.
 **Step 5 — battery (A, last)**: meter the JST lead (+ is the lead that reads +3.7…4.2 V to the
 other), solder the switch and cell per the power table, heat-shrink the joints, Kapton over the
 BAT pads. Test: USB out, switch ON → LED blinks and the phone still sees the BLE name; switch
-OFF → dead. USB in with the switch ON → the XIAO's charge LED lights (note its colour and
-whether it turns off when full — **(verify)**). Never leave it charging unattended.
+OFF → dead. USB in with the switch ON → the XIAO's charge LED **blinks red while charging and
+goes off when the cell is full** (seen on K5, 2026-12-01, ADR-0039). The switch must be ON to
+charge: it is in the cell's lead, so with it OFF the charger sees no cell. Moving the switch
+from ON to OFF with USB in gives a solid red LED for a few seconds, then off; that "off" is not
+"full". Never leave it charging unattended.
 - [ ] polarity metered · [ ] runs on battery · [ ] switch cuts power · [ ] charges over USB
+  (red blinking with the switch ON)
 
 **Step 6 — laptop record + check (B)** with the board on USB:
 ```
@@ -204,6 +208,7 @@ recording protocol on a wrist strap.
 | `# bmi160 NOT FOUND` | swap SDA/SCL; 3.3 V at the module; SAO floating → 0x69 |
 | phone does not see the BLE name | monitor shows `# ble advertising`? If yes, phone BT off/on; if no, the boot stalled before BLE: note the last line |
 | `session check` shows drops on serial | different cable/port; close other serial monitors; try BLE |
+| charge LED off with USB in | is the switch ON? Charging needs it ON (the switch is in the cell's lead). With the switch ON, off means the cell is full |
 | LED never changes | note polarity; `LED_ACTIVE_LOW` in `main.cpp` is the one-line fix |
 
 ## 6. End of day
