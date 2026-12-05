@@ -68,6 +68,16 @@ def _interpreter(path: Path):
     return interp
 
 
+def load_interpreter(path: Path):
+    """A TensorFlow Lite interpreter for the model at ``path`` with its tensors allocated
+    (``tf.lite.Interpreter``, or ``ai_edge_litert`` where TensorFlow no longer ships one).
+
+    Raises:
+        ImportError: TensorFlow is not installed (``uv sync --extra train``).
+    """
+    return _interpreter(path)
+
+
 def quant_params(path: Path) -> dict:
     interp = _interpreter(path)
     i, o = interp.get_input_details()[0], interp.get_output_details()[0]
