@@ -880,3 +880,40 @@ record `--workout`, so a file calibrated on a subset is still labelled in-sample
 
 Consequences: the default report and figure keep their names, so the paper's links are
 unchanged. `make eval` is unchanged.
+
+## ADR-0045 · The frame buffer is evaluated on our own takes offline (`eval gating --preroll`); the pilot table is its own report · 2026-12-05 · accepted (not yet run on real takes)
+
+Context: the headline of the held-out benchmark (ADR-0041: 63.5 % of frames, 98.8 % of
+always-on's reps) uses a 4 s frame buffer that only the benchmark's replay had. The pilot on our
+own sensor (`docs/howto/pilot-recording.md`) would therefore only have been comparable with the
+benchmark's row without a buffer (54.6 %, 93.6 %). Whether the live session gets a buffer is
+Robert's decision and still open.
+
+Decision:
+
+- The buffer moves from `eval/gating_heldout.py` into `formcoach.app.pipeline.run_pipeline`
+  (`preroll_s`, default 0), and `formcoach.app.replay_recorded.replay_as_recorded` gets the same
+  option for Bench takes, with every gate (`recorded` and `device` included). The benchmark's
+  `replay` now calls `run_pipeline`. One implementation serves the public benchmark and our takes.
+- `formcoach eval gating` gains `--preroll SECONDS` (repeatable; every gate but always-on is
+  replayed once per value and the table gains `preroll_s`), `--team` (only the takes under
+  `data/team/`), `--out`, the gate `recorded`, and a second table "All sessions together"
+  (sums per gate and buffer length) so that the paper's pilot numbers are not added up by hand.
+- `make eval-pilot` writes the pilot table to `reports/gating_pilot.md` with `--team --preroll 0
+  --preroll 4`. `reports/gating.md` stays the fixture's table, which `make eval` regenerates;
+  before, a run on a machine with takes would have mixed the two.
+
+Alternatives: building the buffer into `LiveSession` now: rejected for this week. It changes the
+live loop four days before the demo, needs memory for about 120 frames and a way to catch up
+after the gate opens, and it is Robert's decision. Running the benchmark's sweep on the takes:
+not possible, the takes have no labelled sets, and one person's takes are too few to choose a
+setting on; the setting chosen on MM-Fit is applied to them unchanged.
+
+Consequences: with no `--preroll` (or 0) nothing changes: the same code path as before, and the
+moved buffer reproduces the committed benchmark rows (224 rows of 8 sessions compared with
+`reports/gating_heldout_sessions.csv`, none differ). What the offline buffer does not measure:
+a take already holds the pose of every frame, so the replay does not pay for the burst of pose
+estimation when the gate opens (4 s at 30 fps is 120 detections, at the `detect_ms` that
+`reports/pose_cost.md` gives), and feedback on a rep inside the buffered stretch would arrive
+late in a live session. The paper has to say that the buffered rows are a replay of recorded
+takes, not the application as it ran.

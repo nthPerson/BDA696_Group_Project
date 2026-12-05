@@ -227,3 +227,15 @@ def test_collect_reps_keeps_its_two_value_form():
     reps3, seg3, subjects = rules_eval.collect_reps_by_subject(MMFIT_FIXTURE, engine)
     assert len(reps) == len(reps3) == len(subjects) > 0 and set(subjects) == {"P2"}
     assert seg.equals(seg3)
+
+
+def test_eval_gating_frame_buffer_adds_frames_on_the_fixture(tmp_path):
+    out = tmp_path / "gating.md"
+    table = gating.evaluate(
+        [FIXTURE_SESSION], gates=("always_on", "energy"), out=out, prerolls=(0.0, 2.0, 2.0)
+    )
+    assert list(table["gate"]) == ["always_on", "energy", "energy"]  # 2.0 once, always-on once
+    assert list(table["preroll_s"]) == [0.0, 0.0, 2.0]
+    plain, buffered = table.iloc[1], table.iloc[2]
+    assert plain["frames_processed"] < buffered["frames_processed"] <= table.iloc[0]["frames_total"]
+    assert buffered["reps_missed"] <= plain["reps_missed"]

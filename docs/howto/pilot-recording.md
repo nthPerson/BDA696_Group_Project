@@ -184,19 +184,33 @@ Then, in the WSL clone (it has the training extra, which the `cnn` gate needs):
 
 ```bash
 uv run formcoach session check data/team/S1/<id>          # per take; also shown at Keep
-uv run formcoach eval gating --gate always_on --gate device --gate cnn --gate energy
+make eval-pilot
+```
+
+`make eval-pilot` runs these three (the first is one line):
+
+```bash
+uv run formcoach eval gating --team --gate always_on --gate device --gate cnn --gate energy \
+    --preroll 0 --preroll 4 --out reports/gating_pilot.md
 uv run formcoach eval latency
 uv run formcoach eval transfer
 ```
 
 `device` replays the gate bit the wearable sent with every sample; `cnn` runs the same model
-on the laptop from the recorded samples; `always_on` is the reference. In `reports/gating.md`
-read `frames_processed_pct` and, against always-on, `reps_same`, `reps_missed`, `reps_extra`
-and `feedback_same`. `reports/latency.md` is the rep-end to cue delay per take;
-`reports/transfer.md` is how the public-trained gates decide on our sensor, and how often the
-laptop copy of the CNN agrees with the gate bit the wearable sent. These three and
-`reports/pose_cost.md` are the tables for the paper; commit them on a `data/pilot-results`
-branch (reports only, never `data/team/`).
+on the laptop from the recorded samples; `always_on` is the reference. `--team` leaves the
+public 30-second fixture out, so the table is our takes only. `--preroll 0 --preroll 4` replays
+every gate twice: as the live app ran (no buffer), and with the 4 s frame buffer that the
+held-out benchmark chose (`reports/gating_heldout.md`), where the frames from just before the
+gate opened are processed too. The takes hold the pose of every frame, so the buffer needs no
+new recording; the live app itself has no buffer.
+
+In `reports/gating_pilot.md` read the last table, "All sessions together": per gate and buffer
+length, `frames_processed_pct` and, against always-on, `reps_same_pct`, `reps_missed`,
+`reps_extra` and `feedback_same_pct`. The first table has the same per take.
+`reports/latency.md` is the rep-end to cue delay per take; `reports/transfer.md` is how the
+public-trained gates decide on our sensor, and how often the laptop copy of the CNN agrees with
+the gate bit the wearable sent. These three and `reports/pose_cost.md` are the tables for the
+paper; commit them on a `data/pilot-results` branch (reports only, never `data/team/`).
 
 The labels in `reports/transfer.md` come from the camera (a stretch counts as exercise when
 the pose pipeline found reps in it), not from a person marking the video, so read it as
