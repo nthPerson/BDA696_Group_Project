@@ -30,10 +30,17 @@ opened as #29, which GitHub closed when #28's branch was deleted). It is based o
   `reports/gating.md` stays the fixture's table. `docs/howto/pilot-recording.md` §8 and the
   paper's Table 10b placeholder follow.
 - `make lint test`: ruff clean, 601 Python tests and 109 JS tests pass; the replay demo runs.
+- **`docs/pilot-day.md` (PR #31):** one tick-box runbook for the pilot, self-contained: Windows
+  clone and firmware 1.1.2, the Bench hardware checklist (`docs/howto/bench.md` §9), the photos
+  for slides 1 and 6, the nine takes, the demo rehearsal that picks the fault and records the
+  fallback video along the 2:30 script, pose cost, copying to WSL, and a sheet of values to
+  write down. `docs/howto/pilot-recording.md` §5 now records the video as its own run, not
+  during the curl block take.
 
 ### Next
-- **Robert:** merge PR #27, then PR #30 (both target `main`; #30 contains #27's commits, so
-  merging #30 alone also lands #27). Then the pilot (`docs/howto/pilot-recording.md`); in WSL, `make eval-pilot` and fill the
+- **Robert:** merge PR #27, then #30, then #31 (all target `main`; each contains the one
+  before, so merging the last alone also lands the others). Then the pilot: follow
+  **`docs/pilot-day.md`**; in WSL, `make eval-pilot` and fill the
   seven `[TBD]`s of the paper.
 - **Robert decides:** build the frame buffer into the live session or present it as evaluated
   in replay (ADR-0041, ADR-0045). The pilot table will show what it would have given.

@@ -34,6 +34,7 @@ components or files that must be checked against the real thing and corrected in
 | `docs/assembly-day.md` | build-session runbook (wiring tables, per-kit flash/test steps, checklists) |
 | `docs/recording-protocol.md` | team validation recordings: set list, recording each set in the Bench, privacy |
 | `docs/howto/bench.md` | FormCoach Bench: lab console, coach page, capture, message schema, hardware checklist |
+| `docs/pilot-day.md` | the pilot as one tick-box runbook for Robert: Windows setup, firmware, Bench hardware check, takes, demo rehearsal and fallback video, pose cost, copy to WSL |
 | `docs/howto/pilot-recording.md` | one-person pilot: block takes, fault sets, demo video, pose cost; the commands that turn them into report tables |
 | `docs/howto/gating.md` | the main-claim evaluations: gated vs always-on on whole MM-Fit workouts with held-out subjects, held-out rule calibration |
 
