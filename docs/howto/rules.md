@@ -16,9 +16,9 @@ reps per exercise: {'curl': 586, 'press': 540, 'raise': 557, 'squat': 637}
 wrote /home/…/reports/rules_validation.md and src/formcoach/rules/rules.mmfit-pose3d.yaml
 ```
 
-Grade the calibrated file. Each rules file gets its own report, named after it, so this does
-not replace `reports/rules_validation.md` (the design-default report the paper's Table 7 cites;
-ADR-0040). `--out PATH` picks another name.
+To grade another rules file, pass `--rules`. Each rules file gets its own report, named after
+it, so this does not replace `reports/rules_validation.md`, the design-default report (ADR-0044).
+`--out PATH` picks another name.
 
 ```bash
 uv run formcoach eval rules --rules src/formcoach/rules/rules.mmfit-pose3d.yaml
@@ -27,7 +27,7 @@ uv run formcoach eval rules --rules src/formcoach/rules/rules.mmfit-pose3d.yaml
 
 That report grades the thresholds on the same MM-Fit reps they were calibrated on, and says so
 in its header: pass rates near 0.95 follow from the 5th/95th percentile method and are **not a
-held-out result**. `make eval` runs both commands.
+held-out result**.
 
 Gating benchmark (always-on vs energy vs the RF laptop gate) on the replay fixture and any
 `data/team/*/*` session with a `pose.parquet`; the laptop gate needs the RF model first:
