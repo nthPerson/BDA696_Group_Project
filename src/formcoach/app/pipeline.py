@@ -756,7 +756,9 @@ def run_pipeline(
     ones are processed first (and count as processed), so the start of a set is not lost to the
     gate's reaction time. Held frames that age out are skipped. The live app has no such buffer;
     ``0`` is the pipeline as the demo runs it. The ``gate_open`` event keeps the time the gate
-    opened, so reps found in buffered frames can start before it.
+    opened, so reps found in buffered frames can start and end before it: with a buffer the
+    events are in the order they were produced, not sorted by time (the frame log stays in
+    time order).
     """
     pipe = Pipeline(
         exercise=exercise, gate=gate, rules=rules, log=log, on_event=on_event,

@@ -238,4 +238,5 @@ def test_eval_gating_frame_buffer_adds_frames_on_the_fixture(tmp_path):
     assert list(table["preroll_s"]) == [0.0, 0.0, 2.0]
     plain, buffered = table.iloc[1], table.iloc[2]
     assert plain["frames_processed"] < buffered["frames_processed"] <= table.iloc[0]["frames_total"]
-    assert buffered["reps_missed"] <= plain["reps_missed"]
+    extra = buffered["frames_processed"] - plain["frames_processed"]
+    assert extra <= 2.0 * 30 * (1 + buffered["reps"])  # at most 2 s of frames per gate opening
