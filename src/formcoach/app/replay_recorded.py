@@ -240,7 +240,8 @@ def replay_as_recorded(
     ``out_dir``, ``events.parquet``, ``frames.parquet`` and ``session.json`` are written there.
     ``preroll_s`` (seconds, default 0: none) is the frame buffer of the module doc; buffered
     frames that get processed count in ``frames_processed``, and a rep found in them can start
-    before the ``gate_open`` event.
+    and end before the ``gate_open`` event: with a buffer the events are in the order they were
+    produced, not sorted by time (the frame log stays in time order).
 
     The summary is :meth:`Pipeline.finish`'s without the IMU cross-check (``arms`` holds the
     per-arm totals; ``{}`` for ``idle``, which counts nothing) plus ``as_recorded`` (True),

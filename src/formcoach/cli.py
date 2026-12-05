@@ -583,6 +583,9 @@ def eval_gating(
     from formcoach.io.recorder import TEAM_ROOT
     from formcoach.io.replay import FIXTURE_SESSION
 
+    if team and session:
+        console.print("[bold red]--team and --session contradict each other; pick one[/]")
+        raise typer.Exit(2)
     gates = tuple(g.value for g in gate) if gate else ("always_on", "energy", "laptop")
     takes = sorted(
         p

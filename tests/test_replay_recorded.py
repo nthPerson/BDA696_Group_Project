@@ -543,7 +543,7 @@ def test_frame_buffer_processes_the_frames_from_before_the_gate_opened(tmp_path)
     # the person curls from 2 s, the watch flags movement only from 10 s: the gate is 8 s late
     live = record_take(tmp_path, watch_schedule=lambda t: 10.0 <= t < 34.0)
     plain = replay_as_recorded(live.dir)
-    assert replay_as_recorded(live.dir, preroll_s=0.0).summary["arms"] == plain.summary["arms"]
+    assert plain.summary["arms"] == live.summary_arms  # no buffer: the take as it ran live
     always = replay_as_recorded(live.dir, gate="always_on")
     opened = next(e.t for e in plain.events if e.kind == "gate_open")
 
@@ -582,7 +582,8 @@ def test_frame_buffer_works_with_a_recomputed_gate_and_an_idle_take(tmp_path):
                        watch_schedule=lambda t: 8.0 <= t < 14.0)  # fmt: skip
     plain = replay_as_recorded(idle.dir)
     buffered = replay_as_recorded(idle.dir, preroll_s=2.0)
-    assert 0 < plain.frames_processed < buffered.frames_processed <= plain.frames_processed + 62
+    extra = buffered.frames_processed - plain.frames_processed
+    assert plain.frames_processed > 0 and 2.0 * FPS - 2 <= extra <= 2.0 * FPS + 2  # one opening
     assert buffered.reps == [] and buffered.frames_total == plain.frames_total
 
 
@@ -621,6 +622,8 @@ def test_eval_gating_cli_takes_preroll_team_and_out(take, tmp_path, monkeypatch)
     monkeypatch.setattr(recorder, "TEAM_ROOT", tmp_path / "nothing-here")
     none = CliRunner().invoke(app, [*args, "--team"])
     assert none.exit_code == 1 and "pilot-recording" in none.output
+    both = CliRunner().invoke(app, [*args, "--team", "--session", str(take.dir)])
+    assert both.exit_code == 2 and "contradict" in both.output
 
 
 def test_eval_gating_totals_sum_the_takes(take, tmp_path):
