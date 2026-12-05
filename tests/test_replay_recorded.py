@@ -421,8 +421,8 @@ def test_eval_gating_judges_a_take_with_its_own_rules_unless_rules_are_given(tmp
     codes: list[list[str]] = []
     real = gating.run_session
 
-    def spy(session, gate, rules):
-        row = real(session, gate, rules)
+    def spy(session, gate, rules, preroll_s=0.0):
+        row = real(session, gate, rules, preroll_s)
         codes.append(row["_faults"])
         return row
 
@@ -536,3 +536,118 @@ def test_cli_demo_replay_of_a_take_prints_per_arm_totals(take):
 
     bad = runner.invoke(app, ["demo", "--source", "replay", "--headless", "--gate", "recorded"])
     assert bad.exit_code == 2 and "recorded" in bad.output
+
+
+# ---- frame buffer (preroll) ---------------------------------------------------------------------
+def test_frame_buffer_processes_the_frames_from_before_the_gate_opened(tmp_path):
+    # the person curls from 2 s, the watch flags movement only from 10 s: the gate is 8 s late
+    live = record_take(tmp_path, watch_schedule=lambda t: 10.0 <= t < 34.0)
+    plain = replay_as_recorded(live.dir)
+    assert replay_as_recorded(live.dir, preroll_s=0.0).summary["arms"] == plain.summary["arms"]
+    always = replay_as_recorded(live.dir, gate="always_on")
+    opened = next(e.t for e in plain.events if e.kind == "gate_open")
+
+    buffered = replay_as_recorded(live.dir, preroll_s=4.0, out_dir=tmp_path / "out")
+    extra = buffered.frames_processed - plain.frames_processed
+    assert 4.0 * FPS - 2 <= extra <= 4.0 * FPS + 2  # the 4 s before the gate opened
+    assert plain.summary["reps"] < buffered.summary["reps"] < always.summary["reps"]
+    assert min(r.t_start for r in buffered.reps) < opened < min(r.t_start for r in plain.reps)
+    # the gate itself is unchanged, and the frame log stays in time order
+    assert [e.t for e in buffered.events if e.kind == "gate_open"] == [opened]
+    frames = pd.read_parquet(tmp_path / "out" / "frames.parquet")
+    assert len(frames) == buffered.frames_total and (np.diff(frames["t"]) > 0).all()
+    first = frames.loc[frames["processed"], "t"].min()
+    assert opened - 4.0 - 2 / FPS <= first <= opened - 4.0 + 2 / FPS
+
+    # a buffer longer than the wait gives everything always-on found
+    whole = replay_as_recorded(live.dir, preroll_s=60.0)
+    assert whole.summary["arms"] == always.summary["arms"]
+    assert fault_codes(whole) == fault_codes(always)
+
+
+def test_frame_buffer_works_with_a_recomputed_gate_and_an_idle_take(tmp_path):
+    live = record_take(tmp_path / "curl", watch_schedule=lambda t: 10.0 <= t < 34.0)
+    for gate in ("device", "energy"):
+        plain = replay_as_recorded(live.dir, gate=gate)
+        buffered = replay_as_recorded(live.dir, gate=gate, preroll_s=4.0)
+        extra = buffered.frames_processed - plain.frames_processed
+        assert 4.0 * FPS - 2 <= extra <= 4.0 * FPS + 2
+        assert buffered.summary["reps"] > plain.summary["reps"]
+        assert buffered.frames_total == plain.frames_total
+    always = replay_as_recorded(live.dir, gate="always_on")
+    assert replay_as_recorded(live.dir, gate="always_on", preroll_s=4.0).summary == always.summary
+
+    # an idle take counts nothing, but the frames a buffer would have processed are counted
+    idle = record_take(tmp_path / "idle", seconds=20.0, exercise="idle",
+                       watch_schedule=lambda t: 8.0 <= t < 14.0)  # fmt: skip
+    plain = replay_as_recorded(idle.dir)
+    buffered = replay_as_recorded(idle.dir, preroll_s=2.0)
+    assert 0 < plain.frames_processed < buffered.frames_processed <= plain.frames_processed + 62
+    assert buffered.reps == [] and buffered.frames_total == plain.frames_total
+
+
+def test_eval_gating_reports_each_frame_buffer_length(tmp_path):
+    live = record_take(tmp_path / "takes", watch_schedule=lambda t: 10.0 <= t < 34.0)
+    out = tmp_path / "gating.md"
+    table = gating.evaluate(
+        [live.dir], gates=("always_on", "recorded"), out=out, prerolls=(0.0, 4.0)
+    )
+    assert list(zip(table["gate"], table["preroll_s"], strict=True)) == [
+        ("always_on", 0.0), ("recorded", 0.0), ("recorded", 4.0),
+    ]  # fmt: skip
+    on, plain, buffered = (table.iloc[i] for i in range(3))
+    assert plain["frames_processed"] < buffered["frames_processed"] < on["frames_processed"]
+    assert plain["reps_missed"] > buffered["reps_missed"] > 0
+    assert buffered["reps_same"] + buffered["reps_missed"] == on["reps"]
+    assert buffered["reps_extra"] == 0
+    text = out.read_text(encoding="utf-8")
+    assert "frame buffer" in text and "| gate | preroll_s |" in text
+    # without a buffer the table is the one it always was
+    assert "preroll_s" not in gating.evaluate([live.dir], gates=("always_on",), out=out).columns
+
+
+def test_eval_gating_cli_takes_preroll_team_and_out(take, tmp_path, monkeypatch):
+    from formcoach.io import recorder
+
+    out = tmp_path / "pilot.md"
+    args = ["eval", "gating", "--gate", "always_on", "--gate", "recorded", "--preroll", "0",
+            "--preroll", "4", "--out", str(out)]  # fmt: skip
+    monkeypatch.setattr(recorder, "TEAM_ROOT", take.dir.parents[1])  # <root>/S1/<id>
+    res = CliRunner().invoke(app, [*args, "--team"])
+    assert res.exit_code == 0, res.output
+    text = out.read_text(encoding="utf-8")
+    assert "| recorded | 4.0 |" in text and "mmfit_w00_curls" not in text  # takes only
+
+    monkeypatch.setattr(recorder, "TEAM_ROOT", tmp_path / "nothing-here")
+    none = CliRunner().invoke(app, [*args, "--team"])
+    assert none.exit_code == 1 and "pilot-recording" in none.output
+
+
+def test_eval_gating_totals_sum_the_takes(take, tmp_path):
+    late = record_take(
+        tmp_path / "takes", watch_schedule=lambda t: 10.0 <= t < 34.0,
+        now=datetime(2026, 11, 18, 16, 0, 0),
+    )  # fmt: skip
+    out = tmp_path / "gating.md"
+    table = gating.evaluate(
+        [take.dir, late.dir], gates=("always_on", "recorded"), out=out, prerolls=(0.0, 4.0)
+    )
+    assert table["session"].nunique() == 2
+    pooled = gating.totals(table)
+    assert list(zip(pooled["gate"], pooled["preroll_s"], strict=True)) == [
+        ("always_on", 0.0), ("recorded", 0.0), ("recorded", 4.0),
+    ]  # fmt: skip
+    on, plain, buffered = (pooled.iloc[i] for i in range(3))
+    assert (pooled["sessions"] == 2).all()
+    assert on["frames_processed_pct"] == 100.0 and on["reps_same_pct"] == 100.0
+    assert on["always_on_reps"] == table.loc[table["gate"] == "always_on", "reps"].sum()
+    assert (pooled["always_on_reps"] == on["always_on_reps"]).all()
+    assert plain["reps_same"] + plain["reps_missed"] == on["always_on_reps"]
+    assert plain["reps_same_pct"] < buffered["reps_same_pct"] < 100.0
+    assert plain["frames_processed_pct"] < buffered["frames_processed_pct"] < 100.0
+    assert "## All sessions together" in out.read_text(encoding="utf-8")
+    # one session: no totals section; no always-on reference: nothing to total
+    gating.evaluate([take.dir], gates=("always_on", "recorded"), out=out)
+    assert "All sessions together" not in out.read_text(encoding="utf-8")
+    alone = gating.evaluate([take.dir, late.dir], gates=("recorded",), out=out)
+    assert gating.totals(alone).empty

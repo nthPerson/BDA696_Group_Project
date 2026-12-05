@@ -16,7 +16,7 @@ First Draft of the written report, generated 2026-11-12 from the approved outlin
   (Table 1b), gating on whole workouts with held-out subjects (Section 7.5).
 - Open [TBD]s, all from Robert's pilot recording (docs/howto/pilot-recording.md): pose cost per
   frame (reports/pose_cost.md, Section 7.6), feedback latency (reports/latency.md, Section 7.6),
-  gating with the wearable's own gate on our takes (reports/gating.md, Section 7.7), public-trained
+  gating with the wearable's own gate on our takes (reports/gating_pilot.md, Section 7.7), public-trained
   gates on our sensor (reports/transfer.md, Table 10), battery life. Not planned any more and to
   be stated as not done: pose-model ablation, CNN on the exercise task, Optuna tuning, the
   remaining EDA figures (Section 4).
@@ -741,8 +741,9 @@ laptop [TBD: `reports/transfer.md`]. The labels come from the camera (a stretch 
 exercise where always-on vision counted repetitions), not from a person marking the recording.
 
 **Table 10b.** Gated against always-on vision on our own takes, with the gate state the wearable
-sent: frames processed, repetitions reproduced, missed and extra, same feedback
-[TBD: `reports/gating.md`].
+sent, without a frame buffer (as the live application runs) and with the 4 s buffer of
+Section 7.5: frames processed, repetitions reproduced, missed and extra, same feedback
+[TBD: `reports/gating_pilot.md`, "All sessions together"].
 
 ## 8. Discussion, Applications and Limitations
 

@@ -55,7 +55,6 @@ from __future__ import annotations
 
 import json
 import os
-from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -99,10 +98,9 @@ def replay(
 ) -> dict:
     """Replay ``session`` through the pipeline with ``gate``.
 
-    ``preroll_s`` > 0 models a frame buffer in front of the pipeline: frames that arrive while
-    the gate is closed are held for that many seconds, and when the gate opens the held ones
-    are processed first, so the start of a set is not lost to the gate's reaction time. Held
-    frames that age out are skipped. ``0`` is the pipeline as the demo runs it.
+    ``preroll_s`` > 0 (seconds) is the frame buffer of
+    :func:`formcoach.app.pipeline.run_pipeline`: frames from just before the gate opened are
+    processed too. ``0`` is the pipeline as the demo runs it.
 
     Returns ``{"reps": [(t_start, t_end, codes)], "frame_t": (n,) s, "processed": (n,) bool}``
     where ``codes`` is the sorted tuple of the rep's fault codes.
@@ -111,33 +109,9 @@ def replay(
     log = EventLog()
     frames = PoseReplay(Path(session) / "pose.parquet")
     exercise = src.meta["exercise"]
-    if preroll_s <= 0:
-        res = pipeline.run_pipeline(src, frames, exercise=exercise, gate=gate, rules=rules, log=log)
-    else:
-        pipe = pipeline.Pipeline(exercise=exercise, gate=gate, rules=rules, log=log)
-        held: deque = deque()
-        it = iter(frames)
-        pending = next(it, None)
-        for sample in src.iter_samples():
-            was_open = pipe.gate_open
-            pipe.on_imu(sample)
-            if pipe.gate_open and not was_open:
-                while held:
-                    pipe.on_frame(held.popleft())
-            while pending is not None and pending.t <= sample.t:
-                if pipe.gate_open:
-                    pipe.on_frame(pending)
-                else:
-                    held.append(pending)
-                    while held[0].t < pending.t - preroll_s:
-                        pipe.skip_frame(held.popleft().t)
-                pending = next(it, None)
-        while held:
-            pipe.skip_frame(held.popleft().t)
-        while pending is not None:
-            pipe.skip_frame(pending.t)
-            pending = next(it, None)
-        res = pipe.finish()
+    res = pipeline.run_pipeline(
+        src, frames, exercise=exercise, gate=gate, rules=rules, log=log, preroll_s=preroll_s
+    )
     rows = np.asarray(log.frames, dtype=np.float64).reshape(-1, 3)
     return {
         "reps": [

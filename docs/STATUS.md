@@ -9,6 +9,43 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — The frame buffer can be evaluated on our own takes; pilot table is its own report (Claude Code with Robert)
+
+PR #28 (entry below) is green in CI and waits for Robert's merge. This entry is **PR #29**
+(`feat/eval-gating-preroll`), stacked on it.
+
+### What changed
+- **`formcoach eval gating --preroll SECONDS` (ADR-0044).** The headline of the held-out
+  benchmark uses a 4 s frame buffer; until now only that benchmark could replay with one, so
+  the pilot on our own wearable would have had nothing to compare with it. The buffer now lives
+  in `formcoach.app.pipeline.run_pipeline(preroll_s=…)` and in
+  `replay_recorded.replay_as_recorded(preroll_s=…)`; the benchmark calls the same code (224
+  committed benchmark rows reproduced exactly). A Bench take holds the pose of every frame, so
+  a take can be replayed with a buffer without recording anything again.
+- `eval gating` also gained `--team` (takes only, no fixture), `--out`, the gate `recorded`
+  (a take's own gate, frame by frame) and a table "All sessions together".
+- `make eval-pilot` now writes `reports/gating_pilot.md` (`--team --preroll 0 --preroll 4`);
+  `reports/gating.md` stays the fixture's table. `docs/howto/pilot-recording.md` §8 and the
+  paper's Table 10b placeholder follow.
+- `make lint test`: ruff clean, 598 Python tests and 109 JS tests pass; the replay demo runs.
+
+### Next
+- **Robert:** merge PR #28, then PR #29 (retarget #29 to `main` before deleting #28's branch).
+  Then the pilot (`docs/howto/pilot-recording.md`); in WSL, `make eval-pilot` and fill the
+  seven `[TBD]`s of the paper.
+- **Robert decides:** build the frame buffer into the live session or present it as evaluated
+  in replay (ADR-0041, ADR-0044). The pilot table will show what it would have given.
+- Everything else as in the entry below (biographies, slides `PENDING-…` cells, the 50 Hz
+  fixture follow-up).
+
+### Open questions
+- Is a statement on AI-assisted development required in the final report? (still open)
+
+### Blockers
+- None for the software. The paper's `[TBD]`s wait on the pilot recording.
+
+---
+
 ## 2026-12-04 — Main claim tested on held-out subjects; held-out rules; pilot kit; go/no-go recorded (Claude Code with Robert)
 
 Triggered by the instructor's feedback on the first draft (2026-12-01): test gating on longer

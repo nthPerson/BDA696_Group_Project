@@ -102,7 +102,9 @@ column list in the module docstring.
 
 - No pose model runs (MM-Fit ships pose, not video), so the cost axis is frames, not CPU. CPU
   per frame comes from `formcoach eval pose-cost` on a laptop (`docs/howto/pilot-recording.md` §6).
-- The frame buffer exists only in this replay; the live app has none (ADR-0041, Robert decides).
+- The frame buffer exists only in replay; the live app has none (ADR-0041, Robert decides).
+  The same buffer runs on our own takes with `formcoach eval gating --preroll 4` (ADR-0044):
+  one implementation, `formcoach.app.pipeline.run_pipeline(preroll_s=…)`, serves both.
 - The committed 30 s fixture is at 103 Hz, not 50 Hz, and the replay does not resample, so
   `reports/gating.md`'s model-gate row on the fixture is not valid (ADR-0041, known issue).
 - The fold CNNs train for 10 epochs; the flashed model trained longer.
