@@ -3,7 +3,13 @@
 Every session directory is replayed once per gate. The report lists frames processed %, wall
 time, CPU % (psutil when installed, else process time / wall time), rep and fault counts, and
 whether the rep/fault events match the always-on run of the same session (the correctness
-side of the efficiency claim)."""
+side of the efficiency claim). Because one missed rep makes a whole session "not matching",
+the report also pairs each gated rep with the always-on rep it overlaps in time (per arm) and
+counts ``reps_same`` (found by both), ``reps_missed`` (always-on only), ``reps_extra`` (gated
+only) and ``feedback_same`` (found by both and given the same fault codes).
+
+The benchmark on whole public workouts with held-out subjects is
+:mod:`formcoach.eval.gating_heldout`; this command is for the fixture and the team's takes."""
 
 from __future__ import annotations
 
@@ -56,6 +62,35 @@ def run_session(session: Path, gate: str, rules: RuleEngine | None) -> dict:
         "reps": len(reps),
         "faults": len(faults),
         "_faults": faults,
+        "_reps": [
+            (float(r.t_start), float(r.t_end), tuple(sorted(f["code"] for f in r.faults)), r.arm)
+            for r in res.reps
+        ],
+    }
+
+
+def compare_reps(ref: list[tuple], got: list[tuple]) -> dict:
+    """Pair the reps of a gated run with the always-on run's, arm by arm.
+
+    Reps are ``(t_start, t_end, fault_codes, arm)``, times in seconds. Returns counts:
+    ``reps_same`` (paired), ``reps_missed`` (always-on only), ``reps_extra`` (gated only),
+    ``feedback_same`` (paired and with the same fault codes). The pairing is
+    :func:`formcoach.eval.gating_heldout.match_reps` (at least half of the shorter rep overlaps).
+    """
+    from formcoach.eval.gating_heldout import match_reps
+
+    same = feedback = 0
+    for arm in {r[3] for r in ref} | {r[3] for r in got}:
+        a = [r for r in ref if r[3] == arm]
+        b = [r for r in got if r[3] == arm]
+        pairs = match_reps(a, b)
+        same += len(pairs)
+        feedback += sum(1 for i, j in pairs if a[i][2] == b[j][2])
+    return {
+        "reps_same": same,
+        "reps_missed": len(ref) - same,
+        "reps_extra": len(got) - same,
+        "feedback_same": feedback,
     }
 
 
@@ -105,11 +140,16 @@ def evaluate(
             ref = base
             r["reps_match"] = bool(ref is not None and r["reps"] == ref["reps"])
             r["faults_match"] = bool(ref is not None and r["_faults"] == ref["_faults"])
+            if ref is not None:
+                r.update(compare_reps(ref["_reps"], r["_reps"]))
             rows.append(r)
-    table = pd.DataFrame(rows).drop(columns=["_faults"], errors="ignore")
+    table = pd.DataFrame(rows).drop(columns=["_faults", "_reps"], errors="ignore")
     if "reps_match" in table.columns:
         for c in ("reps_match", "faults_match"):
             table[c] = table[c].astype("boolean")
+    for c in ("reps_same", "reps_missed", "reps_extra", "feedback_same"):
+        if c in table.columns:
+            table[c] = table[c].astype("Int64")
     parts = [
         report.header(
             "Gating benchmark (replayed sessions)",
@@ -117,8 +157,10 @@ def evaluate(
             extra={
                 "sessions": len(sessions),
                 "gates": ", ".join(gates),
-                "note": "identical events vs always_on are the correctness check; CPU % is "
-                "process CPU during the replay (psutil when installed)",
+                "note": "identical events vs always_on are the strict correctness check; "
+                "reps_same/missed/extra and feedback_same pair each rep with the always-on "
+                "rep it overlaps (per arm); CPU % is process CPU during the replay (psutil "
+                "when installed)",
             },
         ),
         report.md_table(table, floatfmt=".1f"),
