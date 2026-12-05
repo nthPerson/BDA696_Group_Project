@@ -14,11 +14,12 @@ MODEL   ?= cnn
 VIEWER_PORT ?= 8000
 POSE_MODEL ?= lite
 CAMERA  ?= 0
+JOBS    ?= 4
 EXERCISE ?= curl
 BOARD   ?=
 ARGS    ?=
 
-.PHONY: help setup setup-all setup-live lint format test data convert profile features session-check device-check attach-xiao train-gate eval demo live bench record ble-viewer \
+.PHONY: help setup setup-all setup-live lint format test data convert profile features session-check device-check attach-xiao train-gate eval eval-heldout eval-pilot pose-cost demo live bench record ble-viewer \
 	    fw-build fw-upload fw-monitor clean
 
 help: ## list targets
@@ -69,6 +70,19 @@ train-gate: ## train the gate model (MODEL=rf|cnn) and export int8
 
 eval: ## regenerate every table and figure under reports/
 	$(RUN) formcoach eval all
+
+eval-heldout: ## main-claim benchmark on whole MM-Fit workouts, held-out subjects (JOBS=4, about 1 GB each + 3 GB; needs the train extra)
+	$(RUN) formcoach data make-sessions
+	$(RUN) formcoach eval rules-heldout
+	$(RUN) formcoach eval gating-heldout --jobs $(JOBS)
+
+eval-pilot: ## tables from the team's Bench takes under data/team/ (docs/howto/pilot-recording.md)
+	$(RUN) formcoach eval gating --gate always_on --gate device --gate cnn --gate energy
+	$(RUN) formcoach eval latency
+	$(RUN) formcoach eval transfer
+
+pose-cost: ## what pose estimation costs per frame on this laptop (CAMERA=0; stand in frame)
+	$(RUN) formcoach eval pose-cost --camera $(CAMERA)
 
 demo: ## run the full pipeline (SOURCE=replay|serial|ble; replay needs no hardware)
 	$(RUN) formcoach demo --source $(SOURCE) $(if $(PORT),--port $(PORT),)

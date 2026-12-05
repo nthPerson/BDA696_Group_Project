@@ -74,16 +74,18 @@ class Gate(StrEnum):
     energy = "energy"
     laptop = "laptop"
     device = "device"
+    cnn = "cnn"  # the firmware's int8 model run on the laptop (needs the train extra)
 
 
 class ReplayGate(StrEnum):
-    """``demo``'s gates: the four of :class:`Gate`, plus ``recorded`` (a Bench take's own gate,
+    """``demo``'s gates: those of :class:`Gate`, plus ``recorded`` (a Bench take's own gate,
     frame by frame)."""
 
     always_on = "always_on"
     energy = "energy"
     laptop = "laptop"
     device = "device"
+    cnn = "cnn"
     recorded = "recorded"
 
 
@@ -196,6 +198,32 @@ def data_profile(
         roots = {dataset.value: roots[dataset.value]}
     path = profile.write_profile(roots, out or profile.DEFAULT_OUT)
     console.print(f"[green]wrote[/] {path}")
+
+
+@data_app.command("make-sessions")
+def data_make_sessions(
+    device: Annotated[
+        list[str] | None, typer.Option(help="MM-Fit watch: sw_l | sw_r (default sw_l).")
+    ] = None,
+    workout: Annotated[
+        list[str] | None, typer.Option(help="Limit to MM-Fit workouts, e.g. w00.")
+    ] = None,
+    out: Annotated[
+        Path | None, typer.Option(help="Output root (default data/processed/mmfit/sessions).")
+    ] = None,
+) -> None:
+    """Cut every MM-Fit workout into replay sessions, one per exercise block (the sets of one
+    exercise with the rest around them), for `eval gating-heldout`. See docs/howto/gating.md."""
+    from formcoach.data import sessions
+
+    try:
+        written = sessions.build_mmfit_sessions(
+            None, out or sessions.DEFAULT_OUT, devices=tuple(device or ["sw_l"]), workouts=workout
+        )
+    except FileNotFoundError as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(2) from exc
+    console.print(f"[green]{len(written)}[/] sessions under {out or sessions.DEFAULT_OUT}")
 
 
 @data_app.command("make-fixtures", hidden=True)
@@ -319,8 +347,13 @@ def eval_all(
     """Regenerate every table and figure under reports/ (what `make eval` runs).
 
     Runs, in order: data profile, LOSO (energy + RF on RecoFit and MM-Fit, active and
-    exercise), RecoFit -> MM-Fit transfer, rep-count baseline, rules validation, gating
-    benchmark. Full run is about an hour on a 16-core laptop; --quick is ~15 minutes.
+    exercise), RecoFit -> MM-Fit transfer, rep-count baseline, rules validation (design
+    thresholds, then calibrated on held-out subjects), gating benchmark on the fixture and the
+    team's takes. Full run is about an hour on a 16-core laptop; --quick is ~15 minutes.
+
+    Not run here: `eval gating-heldout` (trains ten models, needs the train extra; see
+    docs/howto/gating.md), the CNN reports (`train gate --model cnn`), and the reports that
+    need hardware or takes (`eval device`, `eval latency`, `eval transfer`, `eval pose-cost`).
     """
     import subprocess
     import sys
@@ -384,6 +417,7 @@ def eval_all(
         ["eval", "loso", "--model", "rf", "--dataset", "recgym", "--task", "exercise"],
         ["eval", "repcount"],
         ["eval", "rules", "--calibrate-out", "src/formcoach/rules/rules.mmfit-pose3d.yaml"],
+        ["eval", "rules-heldout"],
         ["eval", "gating"],
     ]
     for step in steps:
@@ -482,6 +516,35 @@ def eval_rules(
     )
 
 
+@eval_app.command("rules-heldout")
+def eval_rules_heldout(
+    rules: Annotated[
+        Path | None, typer.Option(help="rules.yaml to calibrate (default: packaged)")
+    ] = None,
+    folds: Annotated[int, typer.Option(help="Groups of held-out MM-Fit subjects.")] = 5,
+    workout: Annotated[
+        list[str] | None, typer.Option(help="Limit to MM-Fit workouts, e.g. w00")
+    ] = None,
+    out: Annotated[
+        Path | None, typer.Option(help="Report (default reports/rules_heldout.md).")
+    ] = None,
+) -> None:
+    """Calibrate rule thresholds on some MM-Fit subjects, judge them on the others, per rule
+    -> reports/rules_heldout.md. See docs/howto/rules.md."""
+    from formcoach.eval import rules_eval
+
+    path = out or rules_eval.DEFAULT_HELDOUT_OUT
+    try:
+        res = rules_eval.evaluate_heldout(
+            None, path, rules_path=rules, folds=folds, workouts=workout
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(2) from exc
+    console.print(res["faults"].to_string(index=False))
+    console.print(f"[green]wrote[/] {path}")
+
+
 @eval_app.command("gating")
 def eval_gating(
     gate: Annotated[
@@ -516,16 +579,140 @@ def eval_gating(
     console.print(f"[green]wrote[/] {gating.DEFAULT_OUT}")
 
 
+@eval_app.command("gating-heldout")
+def eval_gating_heldout(
+    folds: Annotated[int, typer.Option(help="Groups of held-out MM-Fit subjects.")] = 5,
+    epochs: Annotated[int, typer.Option(help="CNN training epochs per fold.")] = 10,
+    device: Annotated[str, typer.Option(help="MM-Fit watch whose sessions are used.")] = "sw_l",
+    learned: Annotated[
+        list[str] | None,
+        typer.Option(help="Gates trained per fold: rf, cnn_int8 (default both)."),
+    ] = None,
+    jobs: Annotated[
+        int, typer.Option(help="Sessions replayed at once (about 1 GB of memory each).")
+    ] = 4,
+    retrain: Annotated[bool, typer.Option(help="Retrain folds that are already saved.")] = False,
+    sweep: Annotated[
+        bool, typer.Option(help="Also run each gate at other open/hold/frame-buffer settings.")
+    ] = True,
+    sessions_root: Annotated[
+        Path | None, typer.Option(help="Sessions (default data/processed/mmfit/sessions).")
+    ] = None,
+    rules: Annotated[
+        Path | None, typer.Option(help="Rules file (default rules.mmfit-pose3d.yaml).")
+    ] = None,
+    out: Annotated[
+        Path | None, typer.Option(help="Report (default reports/gating_heldout.md).")
+    ] = None,
+) -> None:
+    """Gated vs always-on vision on whole MM-Fit exercise blocks, every learned gate judged on
+    subjects it was not trained on -> reports/gating_heldout.md. Needs `data make-sessions`
+    and `features build`; the CNN gates need the train extra. See docs/howto/gating.md."""
+    from formcoach.data import sessions
+    from formcoach.eval import gating_heldout
+
+    try:
+        res = gating_heldout.evaluate(
+            sessions_root or sessions.DEFAULT_OUT,
+            out or gating_heldout.DEFAULT_OUT,
+            folds=folds,
+            epochs=epochs,
+            device=device,
+            learned=tuple(learned) if learned is not None else gating_heldout.LEARNED,
+            rules_path=rules or gating_heldout.DEFAULT_RULES,
+            jobs=jobs,
+            retrain=retrain,
+            sweep=gating_heldout.DEFAULT_SWEEP if sweep else None,
+            log=console.print,
+        )
+    except (FileNotFoundError, ImportError) as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(2) from exc
+    console.print(res["overall"].to_string(index=False))
+    console.print(f"[green]wrote[/] {out or gating_heldout.DEFAULT_OUT}")
+
+
 @eval_app.command("pose-ablation")
 def eval_pose_ablation() -> None:
     """MediaPipe Lite / Full / Heavy (YOLO11n optional): agreement, FPS, CPU."""
     stub("eval pose-ablation", 6, "compare pose model variants.")
 
 
+@eval_app.command("pose-cost")
+def eval_pose_cost(
+    camera: Annotated[int | None, typer.Option(help="Webcam index (0, 1, ...).")] = None,
+    video: Annotated[
+        Path | None,
+        typer.Option(help="A video file instead of a webcam (detection time only: not paced)."),
+    ] = None,
+    model: Annotated[
+        list[str] | None, typer.Option(help="Pose models to time: lite | full | heavy.")
+    ] = None,
+    seconds: Annotated[float, typer.Option(help="Length of each measured phase, seconds.")] = 20.0,
+    out: Annotated[Path | None, typer.Option(help="Report (default reports/pose_cost.md).")] = None,
+) -> None:
+    """What pose estimation costs per frame on this laptop: camera alone, then with the pose
+    model on every frame -> reports/pose_cost.md. Stand in frame while it runs (about
+    `seconds` x (1 + number of models)). Nothing is recorded."""
+    from formcoach.eval import pose_cost
+
+    if (camera is None) == (video is None):
+        console.print("[bold red]pass --camera N (a webcam) or --video FILE, one of them[/]")
+        raise typer.Exit(2)
+    try:
+        from formcoach.pose import camera as camera_mod
+        from formcoach.pose import landmarker
+
+        variants = tuple(model) if model else ("lite",)
+        for v in variants:
+            if not landmarker.model_path(v).exists():
+                raise FileNotFoundError(
+                    f"pose model '{v}' is not downloaded: "
+                    f"run `formcoach pose fetch-model --model {v}`"
+                )
+        if camera is not None:
+            index = camera
+
+            def open_frames():
+                return camera_mod.open_camera(index)
+
+            source = f"webcam {camera}"
+        else:
+            path = video
+
+            def open_frames():
+                return landmarker.open_video(path)
+
+            source = f"video file {path.name} (not paced: fps and cpu_pct are decode speed)"
+        console.print(f"[cyan]stand in frame: measuring {source}, {seconds:g} s per phase[/]")
+        path_out = out or pose_cost.DEFAULT_OUT
+        table = pose_cost.evaluate(
+            open_frames, landmarker.make_landmarker, path_out,
+            variants=variants, seconds=seconds, source=source, paced=camera is not None,
+        )  # fmt: skip
+    except (FileNotFoundError, ImportError, RuntimeError) as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(1) from exc
+    console.print(table.to_string(index=False))
+    console.print(f"[green]wrote[/] {path_out}")
+
+
 @eval_app.command("latency")
-def eval_latency() -> None:
-    """Distribution of rep-end -> feedback latency."""
-    stub("eval latency", 6, "measure end-to-end feedback latency on live/replay sessions.")
+def eval_latency(
+    root: Annotated[Path | None, typer.Option(help="Takes root (default data/team).")] = None,
+    out: Annotated[Path | None, typer.Option(help="Report (default reports/latency.md).")] = None,
+) -> None:
+    """Rep end -> cue on screen, from the Bench takes under data/team -> reports/latency.md."""
+    from formcoach.eval import team
+
+    path = out or team.LATENCY_OUT
+    try:
+        table = team.latency(root, path)
+    except FileNotFoundError as exc:
+        console.print(f"[yellow]{exc}[/]")
+        raise typer.Exit(1) from exc
+    console.print(table.to_string(index=False))
+    console.print(f"[green]wrote[/] {path}")
 
 
 @eval_app.command("device")
@@ -541,9 +728,26 @@ def eval_device(log: Annotated[Path | None, typer.Option(help="Firmware serial l
 
 
 @eval_app.command("transfer")
-def eval_transfer() -> None:
-    """Public-trained models evaluated on data/team/ recordings."""
-    stub("eval transfer", 6, "evaluate sensor transfer on team validation recordings.")
+def eval_transfer(
+    root: Annotated[Path | None, typer.Option(help="Takes root (default data/team).")] = None,
+    out: Annotated[Path | None, typer.Option(help="Report (default reports/transfer.md).")] = None,
+) -> None:
+    """Public-trained gates on the team's own sensor, from the Bench takes under data/team
+    -> reports/transfer.md. The rf gate needs `train gate --model rf`, the cnn gate the train
+    extra; a gate that cannot run is left out with a note."""
+    from formcoach.eval import team
+
+    path = out or team.TRANSFER_OUT
+    try:
+        res = team.transfer(root, path)
+    except FileNotFoundError as exc:
+        console.print(f"[yellow]{exc}[/]")
+        raise typer.Exit(1) from exc
+    console.print(res["windows"].to_string(index=False))
+    console.print(res["states"].to_string(index=False))
+    for note in res["notes"]:
+        console.print(f"[yellow]{note}[/]")
+    console.print(f"[green]wrote[/] {path}")
 
 
 # ---- demo / record / session ------------------------------------------------------------------

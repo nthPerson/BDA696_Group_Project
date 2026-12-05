@@ -4,8 +4,91 @@ Newest entry first. Every work session ends with an entry: what changed, what's 
 questions, blockers. This is how teammates and future Claude Code sessions pick up context.
 Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-START-HERE.md`.
 
-**Current phase:** Phase 4 (Nov 18 – Dec 9) · **Current checkpoint:** 1–3 + software of 4–6 merged; FormCoach Bench built on `feat/bench` (not yet run on hardware) → hardware checklist, team recordings, report
-**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, > 30 min on battery and recharges (2026-12-01); fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** no recorded decision (the draft treats it as in scope)
+**Current phase:** Phase 4 (Nov 18 – Dec 11) · **Current checkpoint:** 1–3 + software of 4–6 merged; main claim tested on whole MM-Fit workouts with held-out subjects (2026-12-04); FormCoach Bench built, not yet run on hardware → one-person pilot recording (`docs/howto/pilot-recording.md`), slides (due Mon Dec 7), final report (due Fri Dec 11)
+**Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, > 30 min on battery and recharges (2026-12-01); fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** go, recorded 2026-12-04 (ADR-0040)
+
+---
+
+## 2026-12-04 — Main claim tested on held-out subjects; held-out rules; pilot kit; go/no-go recorded (Claude Code with Robert)
+
+Triggered by the instructor's feedback on the first draft (2026-12-01): test gating on longer
+recordings with rest and transitions and the deployed CNN gate, separate the subjects used to
+set rule thresholds from those used to judge them, give per-exercise tables with counts, say
+which dataset feeds which task. This entry also delivers the items the slide outline tags
+`PENDING-…` (`docs/slides/outline.md`, entry below): gating on full MM-Fit workouts and held-out
+rules are done; the Bench on a real kit and the recordings are the pilot, still to do.
+
+### What changed
+- **Gated vs always-on on whole workouts (`formcoach eval gating-heldout`, ADR-0041).** 81
+  MM-Fit exercise blocks (5.1 h, 239 sets, 2,395 labelled reps; 28 % of frames inside sets),
+  forest and int8 CNN gates trained per fold without the two subjects they gate.
+  `reports/gating_heldout.md`:
+  - firmware constants, held-out int8 CNN: **54.6 % of frames, 93.6 % of always-on's reps**
+    (151 missed, 88 of them the first rep of a set), count error 0.91 vs 0.42 for always-on;
+  - with a 4 s frame buffer, setting chosen without the test subjects: **63.5 % of frames,
+    98.8 % of reps (28 missed), same feedback on 98.3 %**, count error 0.46, 224 reps counted
+    outside sets vs 430 for always-on (the 98 % target was picked after seeing the settings;
+    95/97/99 % are in the report);
+  - always-on is not a gold standard (16 % of its reps are during rest) and even an ideal gate
+    loses 3.8 % of reps without a buffer.
+  The hypothesis as worded ("the same feedback") is not met exactly; the paper now states the
+  measured version. The frame buffer exists only in the replay, not in the live app.
+- **Rules on held-out subjects (`formcoach eval rules-heldout`, ADR-0042).**
+  `reports/rules_heldout.md`: 6 of 11 rules work held out (7 with the same subjects, 1 with
+  design thresholds); the worst fold's pass rate is as low as 0.33.
+- **Evaluations for our own takes (ADR-0043), tested on synthetic takes only:** `eval latency`
+  (cue delays stored in each take), `eval transfer` (public-trained gates on our sensor, labels
+  from the camera; wearable vs laptop CNN agreement), `eval gating` gained time-matched
+  `reps_same/missed/extra/feedback_same`, and `eval pose-cost` (ms per frame and CPU with pose
+  on and off, on the laptop).
+- **Pilot runbook for one person:** `docs/howto/pilot-recording.md` (4 block takes, 4 fault
+  sets, an idle take, the fallback demo video, pose cost, the commands that make the tables).
+- **Go/no-go recorded: go (ADR-0040).** The fallback is not built.
+- **Paper (`docs/report/draft.md`):** course title; Table 1b (which dataset feeds which task;
+  RecGym separate); Table 6 with set and repetition counts; Section 7.4 rewritten around
+  held-out calibration (Table 7); Section 7.5 rewritten around the benchmark (Tables 8, 8b, 8c,
+  Figure 6); abstract, discussion, conclusion and limitations follow; biography placeholders.
+  Dropped items (pose-model ablation, CNN on the exercise task, Optuna, the extra EDA figures)
+  are now stated as not done.
+- `make lint test`: ruff clean, 592 Python tests and 109 JS tests pass; the replay demo runs.
+- All of the above is **PR #28** (`feat/eval-gating-heldout`), reviewed with the project's
+  reviewer agent before opening; its findings are fixed in the PR.
+
+### Found
+- **The committed 30 s fixture is at 103 Hz, not 50 Hz, and the replay does not resample**, so
+  model gates saw 1 s windows on it. The first draft's Table 8 row "laptop model lost one
+  repetition" was not a valid result and is withdrawn in the paper. Not fixed (pinned outputs
+  depend on the fixture): ADR-0041, known issue.
+- The flashed CNN and the forest recipe train on MM-Fit subjects, so any gating number on
+  MM-Fit with them is seen-subject; the benchmark holds subjects out and lists the flashed
+  model as context only.
+- **Memory incident:** the first benchmark run loaded a 2.5 GB forest in each of 12 workers,
+  exhausted the host and forced a WSL restart. The forest is now loaded once per fold in the
+  parent; the run peaks near 11 GB with 8 workers. Heavy runs go in a capped scope
+  (`systemd-run --user --scope -p MemoryMax=20G …`).
+
+### Next
+- **Robert: the pilot** (`docs/howto/pilot-recording.md`, about an hour on Windows with one
+  kit): Bench hardware checklist, the takes, the demo video, `eval pose-cost`; then in WSL
+  `eval gating --gate always_on --gate device --gate cnn --gate energy`, `eval latency`,
+  `eval transfer`, and fill the seven `[TBD]`s in the paper (abstract, Sections 2, 7.6, 7.7).
+- **Robert decides:** build the frame buffer into the live session or present it as evaluated
+  in replay (ADR-0041 Consequences).
+- **Christian: read `docs/howto/gating.md` first**, then `src/formcoach/eval/gating_heldout.py`;
+  after the pilot, compare the wearable's gate with `cnn_deployed`.
+- **Rochelle: read `reports/rules_heldout.md`** and `docs/howto/gating.md` §6.3.
+- **Everyone:** one-paragraph biography for the final report (`docs/report/draft.md`, end of
+  Section 10), and read your own contribution bullet.
+- Slides (other session): replace the `PENDING-…` cells in `docs/slides/outline.md` from
+  `reports/gating_heldout.md` ("Settings chosen without the test subjects", the trade-off
+  figure) and `reports/rules_heldout.md`; the pilot fills the rest.
+- Follow-up PR: resample the fixture or the replay to 50 Hz and regenerate `reports/gating.md`.
+
+### Open questions
+- Is a statement on AI-assisted development required in the final report? (still open)
+
+### Blockers
+- None for the software. The paper's `[TBD]`s wait on the pilot recording.
 
 ---
 

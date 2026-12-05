@@ -34,6 +34,8 @@ components or files that must be checked against the real thing and corrected in
 | `docs/assembly-day.md` | build-session runbook (wiring tables, per-kit flash/test steps, checklists) |
 | `docs/recording-protocol.md` | team validation recordings: set list, recording each set in the Bench, privacy |
 | `docs/howto/bench.md` | FormCoach Bench: lab console, coach page, capture, message schema, hardware checklist |
+| `docs/howto/pilot-recording.md` | one-person pilot: block takes, fault sets, demo video, pose cost; the commands that turn them into report tables |
+| `docs/howto/gating.md` | the main-claim evaluations: gated vs always-on on whole MM-Fit workouts with held-out subjects, held-out rule calibration |
 
 ## People
 
@@ -108,6 +110,7 @@ CLAUDE.md  README.md  Makefile  pyproject.toml  uv.lock  .python-version
 src/formcoach/
   cli.py        typer entry point; stubs print what they will do (ADR-0008)
   data/         loaders mmfit.py recofit.py recgym.py team.py; schema.py; manifest.py
+                sessions.py (whole MM-Fit workouts cut into replay sessions for the gating benchmark)
   signal/       resample, filters, gravity, windows/features, reps (IMU) — no pose imports
   pose/         mediapipe wrapper, normalization, angles, reps (pose)      [extra: vision]
                 synthetic.py (fake person + camera for tests, --fake and dry runs)
@@ -120,7 +123,8 @@ src/formcoach/
                 tuning.py (slider overrides, re-judging), capture.py (takes → data/team/),
                 replay_recorded.py (replay a take as recorded)
   bench/        formcoach bench: Starlette server, WebSocket protocol, static/ pages  [extra: bench]
-  eval/         LOSO, repcount, rules, gating, pose-ablation, latency, device, transfer → reports/
+  eval/         LOSO, repcount, rules (+ held-out calibration), gating (+ gating_heldout on whole
+                workouts), team (latency, transfer on Bench takes), pose_cost, device → reports/
 firmware/       platformio.ini, src/app/ (main, bmi160, gate, ble, ui), src/libtest/ (library compile tests),
                 include/protocol.h, model/ (tflite + .cc)
 tests/          pytest; test_protocol.py pins the packet contract on both sides
