@@ -16,6 +16,7 @@ described in `docs/howto/bench.md`.
 |---|---|
 | The Bench verified with a real kit and webcam | the live demo (slide 13) |
 | 9 takes under `data/team/S1/` | the paper's seven open measurements; slide 9 and 12 (our own wearable) |
+| The frame buffer checked on hardware, and the demo command decided | the live demo: with it, the first rep of a set is counted (ADR-0046) |
 | A 2:30 screen recording that follows the demo script | the fallback if the live demo fails |
 | The demo exercise and the one fault to show, chosen | the demo script |
 | A photo of the wearable on a wrist, one of it opened, a screenshot of the coach page | slides 1 and 6 |
@@ -31,6 +32,7 @@ described in `docs/howto/bench.md`.
 | 4 | Photos and the screenshot | 5 min |
 | 5 | Four block takes | 20 min |
 | 6 | Four fault sets and the idle take | 10 min |
+| 6b | Frame buffer check | 15 min |
 | 7 | Demo rehearsal and the fallback video | 10 min |
 | 8 | Pose cost | 2 min |
 | 9 | Shut down, copy, run the tables | 15 min |
@@ -44,9 +46,8 @@ described in `docs/howto/bench.md`.
 
 ## Part 0. Before you start
 
-- [ ] On GitHub, merge the open pull requests in this order: **#27**, then **#30**, then
-  **#31** (it adds this file). Each is based on the one before, so merging only the last one
-  also lands the others.
+- [ ] Nothing to merge: `main` has everything up to pull request **#32** (the frame buffer).
+  The `git pull` in Part 1 brings it to the laptop.
 - [ ] Charge the kit you will use, following the battery rules above. Stay with it.
 - [ ] Gather: the kit with its antenna clipped on, a USB-C data cable, light dumbbells, a
   chair or table to put them on, a glass of water, a second screen (or room for a second
@@ -73,6 +74,8 @@ steps of Part 9 belong in a separate clone inside WSL (under `~`), not in this f
   uv run formcoach pose fetch-model --model lite
   ```
 
+- [ ] `uv run formcoach bench --help` lists `--preroll`. If it does not, the clone is older
+  than pull request #32: `git pull` again (Part 6b needs it; no new `uv sync` is required).
 - [ ] Check the laptop's clock resolution and write it in the sheet (it may say about 15.6 ms):
 
   ```powershell
@@ -162,6 +165,10 @@ ten with real rest between them, because the question is what the gate does at t
 a set, between sets and after the last one. Keep the coach page **visible** the whole time:
 the delay of a cue is only measured for cues the coach page showed.
 
+Record every take of Parts 5 and 6 with the frame buffer **off**: in the tuning panel,
+**Frame buffer → Length** reads `0.0 s` (it does unless you moved it). The tables replay the
+takes with and without a buffer afterwards, so nothing is lost.
+
 For each exercise:
 
 - [ ] Top bar: pick the exercise. Gate source: **Watch**.
@@ -207,11 +214,84 @@ Only the curl rules have webcam thresholds so far (provisional, ADR-0033). Press
 squat still use the design thresholds and will probably flag clean reps too. Record them
 anyway; note in the sheet which cue each fault set showed.
 
+## Part 6b. Frame buffer check (decides the demo command)
+
+The gate opens a moment after a set starts, so without a buffer the first rep is often not
+counted. The frame buffer (ADR-0046, `docs/howto/bench.md` §4) keeps the last seconds of
+camera frames while the gate is closed and counts them when it opens. It passes its tests but
+**has not run with a camera, a person and a kit**. This part finds out three things: does it
+count the first rep, does the laptop keep its frame rate while the counters catch up, and
+does it count movement that is not a rep (picking the weights up).
+
+Nothing is kept here: **do not press Record set**. During a recording pose runs on every
+frame, which hides the part that needs checking.
+
+You cannot read the laptop from your mark while you curl, so record the screen and read the
+numbers from the recording.
+
+- [ ] The Bench is still running from Part 6, the watch linked. Exercise **curl**, gate
+  source **Watch**. Put the dumbbells on the chair.
+- [ ] Click the **lab console** window and press **Win + Alt + R** to record it. (You are in
+  the picture: the file stays on this laptop, like the demo video.)
+
+**A. Buffer off** (Frame buffer → Length at `0.0 s`)
+
+- [ ] **Reset counters**. Then three sets, without touching the laptop in between:
+
+  | About | Do |
+  |---|---|
+  | 10 s | pick the dumbbells up, stand still, arms down, until the top bar says **○ Gate closed** |
+  | set | 5 curls, both arms, about 3 s per rep, starting straight from standing still |
+  | 10 s | stand still, arms down (the gate closes after about 6 s) |
+
+  Do this three times. The counts should end at 15 per arm.
+
+**B. Buffer on**
+
+- [ ] Drag **Frame buffer → Length** to `4.0 s`. The picture may hitch once for a moment:
+  the second pose detector is being loaded.
+- [ ] **Reset counters**, then the same three sets of 5.
+
+**C. Movement that is not a rep** (buffer still at `4.0 s`)
+
+- [ ] **Reset counters**. Dumbbells on the chair, stand still until the gate is closed.
+- [ ] Pick the dumbbells up from the chair, stand still for 2 or 3 seconds, then 5 curls.
+- [ ] Stand still until the gate is closed, take one step to the side and back, then put the
+  dumbbells down on the chair.
+- [ ] Press **Win + Alt + R** to stop the recording.
+
+**Read the recording** (`Videos\Captures`; pause and step through it) and fill in the sheet:
+
+- [ ] The counts per arm at the end of A, of B and of C. Expected: B is 15 and 15; A is lower
+  by the first reps the gate missed; C is 5 and 5.
+- [ ] In B, each time the top bar turns to **● Gate open**: the lowest number in `source: camera 0 · NN
+  fps` (top bar, right) over the next 3 seconds, and whether the picture freezes or jumps.
+- [ ] In B: how many seconds after **● Gate open** appears the counts are right for the reps
+  done so far (about 2 s expected).
+- [ ] Open Task Manager → Details → `python.exe` while the buffer is on and the gate has been
+  closed for 10 s: note the memory (about 330 MB more than with the buffer off is expected).
+
+**Decide.**
+
+| What you saw | Then |
+|---|---|
+| B counted 15 and 15, or at least more than A; the frame rate stayed at about 20 or above and recovered within about 3 s; no freeze; C counted 5 and 5 | **Use it.** Leave the slider at `4.0 s` for Part 7. On demo day start the Bench with `uv run formcoach bench --camera 0 --preroll 4`. Do not press the tuning panel's **Reset**: it sets the buffer back to 0 (**Reset counters** is fine) |
+| B counted no more than A | The gate was not late here, so the buffer has nothing to recover. Set the slider back to `0.0 s`; the demo runs as before |
+| The picture froze, the frame rate fell far below 20, or the counts came many seconds late | Set the slider back to `0.0 s` and paste the numbers to Claude: how many held frames are worked off per camera frame is one setting |
+| C counted a rep that was not a curl (picking up, the step, putting down) | Try `2.0 s` and repeat C. If that is clean and still counts the first rep in a set of 5, use `--preroll 2`; otherwise leave it off |
+
+Write the decision in the sheet. Whatever it is, Parts 5 and 6 stand: their takes were
+recorded without the buffer.
+
 ## Part 7. Demo rehearsal and the fallback video
 
 This is the 2:30 demo from `docs/slides/outline.md` §6, done once for practice and recorded
 from the screen. If the live demo fails in class, the narrator talks over this recording with
 the same script.
+
+Rehearse and record with the setup the demo will use: the **Frame buffer** slider where
+Part 6b left it (`4.0 s` if it passed, `0.0 s` otherwise). With the buffer on, the script's
+"stand still, then take one step" must still show no counts; you checked that in 6b, part C.
 
 **First choose the fault.** The demo needs one fault whose cue appears on the faulty reps and
 stays quiet on clean reps.
@@ -241,6 +321,8 @@ stays quiet on clean reps.
 
 - [ ] Press **Win + Alt + R** again to stop. The file is in `Videos\Captures` as an `.mp4`.
 - [ ] Watch it once. If the gate, the counts or the cue did not show, do it again.
+- [ ] Delete the Part 6b screen recording from `Videos\Captures` once the sheet is filled in,
+  so it is not mistaken for the demo video.
 - [ ] Optional second angle: a phone on a shelf filming you from the side with the laptop
   screen in view, so the audience sees the wrist unit and the screen together.
 
@@ -311,6 +393,14 @@ Block takes kept:   curl [ ]  press [ ]  raise [ ]  squat [ ]
 Fault sets kept:    curl [ ]  press [ ]  raise [ ]  squat [ ]
   cue shown for each:
 Idle take kept [ ]   did the gate open during it? when?
+Frame buffer check (Part 6b), counts L/R at the end of each:
+  A, buffer off (15 expected at best):
+  B, buffer 4 s (15 expected):
+  C, pick up + 5 curls + step + put down (5 expected):
+  lowest fps after the gate opened (B) / picture froze or jumped?:
+  seconds until the counts were right (B):
+  python.exe memory, buffer on, gate closed:
+  decision for the demo (--preroll 4 / --preroll 2 / off):
 Demo fault chosen:
   cue on the faulty reps? quiet on the clean reps?
 Video recorded [ ]   plays offline with sound [ ]
@@ -351,6 +441,9 @@ Anything else: paste the terminal output and the link log into the session with 
   ```powershell
   uv run formcoach bench --camera 0 --exercise curl --video-width 1280
   ```
+
+  Add `--preroll 4` (or `--preroll 2`) if Part 6b decided for the frame buffer, and check
+  that **Frame buffer → Length** shows it.
 
 - [ ] Check the room: the camera sees the lifter's whole body, front on, with space to step back.
 - [ ] If the kit does not connect within 20 seconds during the demo, play the video and
