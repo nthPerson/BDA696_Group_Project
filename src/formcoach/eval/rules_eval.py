@@ -9,6 +9,11 @@ bent elbow at the peak, knee valgus) and reports the detection rate of the inten
 ``--calibrate-out`` writes a rules.yaml copy whose thresholds sit at the 5th/95th percentile
 of the correct-form distribution for this pose source (docs/02 §7).
 
+The report is named after the rules file it grades (:func:`default_out`), so grading a
+calibrated file (``--rules rules.mmfit-pose3d.yaml``) writes ``rules_validation_mmfit-pose3d.md``
+beside the design-default ``rules_validation.md`` instead of over it; ``--out`` overrides the
+name. The figure follows the report's name (``figures/<report stem>_metrics.png``).
+
 ``formcoach eval rules-heldout`` (:func:`evaluate_heldout`) is the honest test of that
 calibration: thresholds are set on some subjects and judged on the others, rule by rule.
 """
@@ -31,6 +36,7 @@ from formcoach.pose.reps import RepSegmenter
 from formcoach.rules.engine import RuleEngine
 
 DEFAULT_OUT = report.REPORTS_DIR / "rules_validation.md"
+PACKAGED_RULES = "rules.yaml"  # the design-default file in src/formcoach/rules/
 DEFAULT_HELDOUT_OUT = report.REPORTS_DIR / "rules_heldout.md"
 # a rule "works" in the held-out report when it leaves at least this share of unmodified reps
 # alone and catches at least this share of the reps given its synthetic fault
@@ -67,6 +73,27 @@ PERTURBATIONS: dict[str, tuple[str, str]] = {
     "knee_valgus": ("squat", "SQUAT_KNEE_VALGUS"),
     "squat_speed_x2": ("squat", "SQUAT_TOO_FAST"),
 }
+
+
+def default_out(rules_path: Path | None, reports_dir: Path = report.REPORTS_DIR) -> Path:
+    """Report path for grading ``rules_path``: ``rules_validation.md`` for the packaged
+    ``rules.yaml`` (or none given), else ``rules_validation_<name>.md``, where ``<name>`` is the
+    file's stem without a leading ``rules.`` (``rules.mmfit-pose3d.yaml`` → ``mmfit-pose3d``)."""
+    if rules_path is None or Path(rules_path).name == PACKAGED_RULES:
+        return reports_dir / DEFAULT_OUT.name
+    stem = Path(rules_path).stem
+    name = stem.removeprefix("rules.") or stem
+    return reports_dir / f"rules_validation_{name}.md"
+
+
+def _calibrated_on_mmfit(rules_path: Path | None) -> bool:
+    """True when ``rules_path`` was written by ``--calibrate-out`` (its ``calibrated_from`` names
+    the MM-Fit pose source), i.e. its thresholds were tuned on the reps this command grades."""
+    if rules_path is None:
+        return False
+    doc = yaml.safe_load(Path(rules_path).read_text(encoding="utf-8")) or {}
+    origin = doc.get("calibrated_from") or {}
+    return origin.get("pose_source") == "mmfit-pose3d"
 
 
 def _perturb(
@@ -206,13 +233,17 @@ def metric_percentiles(reps: list[RepMetrics]) -> dict[tuple[str, str], tuple[fl
 
 def evaluate(
     raw_root: Path | None = None,
-    out: Path = DEFAULT_OUT,
+    out: Path | None = None,
     *,
     rules_path: Path | None = None,
     calibrate_out: Path | None = None,
     workouts: list[str] | None = None,
 ) -> dict:
+    """Grade ``rules_path`` (default: the packaged rules.yaml) on MM-Fit 3-D pose and write the
+    report to ``out`` (default :func:`default_out`, so one rules file's report never replaces
+    another's). Returns rep counts, pass rates and perturbation detection rates."""
     raw_root = raw_root or mmfit.DEFAULT_ROOT
+    out = out or default_out(rules_path)
     engine = RuleEngine.from_yaml(rules_path)
     reps, seg = collect_reps(raw_root, engine, workouts)
     result: dict = {"reps": {}, "pass_rate": {}, "perturbation": {}}
@@ -301,18 +332,28 @@ def evaluate(
         if (ex, k) in pct
     ]
     dist_table = pd.DataFrame(dist_rows)
-    fig = out.parent / "figures" / "rules_validation_metrics.png"
+    fig = out.parent / "figures" / f"{out.stem}_metrics.png"
     _fig_metrics(by_ex, fig)
+    rules_name = Path(rules_path).name if rules_path else PACKAGED_RULES
+    command = "formcoach eval rules" + (
+        f" --rules {report.repo_relative(rules_path)}" if rules_path else ""
+    )
+    extra = {
+        "rules": str(rules_path or "src/formcoach/rules/rules.yaml"),
+        "pose source": "mmfit-pose3d (Human3.6M 17 joints, lifted from video)",
+        "reps": sum(len(g) for g in by_ex.values()),
+        "sets": len(seg),
+    }
+    if _calibrated_on_mmfit(rules_path):
+        extra["calibrated on"] = (
+            "these MM-Fit reps (in-sample: pass rates near 0.95 follow from the 5th/95th "
+            "percentile method; this is not a held-out result)"
+        )
     parts = [
         report.header(
-            "Rules validation (rules.yaml on MM-Fit 3-D pose)",
-            "formcoach eval rules",
-            extra={
-                "rules": str(rules_path or "src/formcoach/rules/rules.yaml"),
-                "pose source": "mmfit-pose3d (Human3.6M 17 joints, lifted from video)",
-                "reps": sum(len(g) for g in by_ex.values()),
-                "sets": len(seg),
-            },
+            f"Rules validation ({rules_name} on MM-Fit 3-D pose)",
+            command,
+            extra=extra,
         ),
         "## Rep segmentation (adaptive pose thresholds vs MM-Fit set counts)",
         "",

@@ -92,6 +92,30 @@ rules are done; the Bench on a real kit and the recordings are the pilot, still 
 
 ---
 
+## 2026-12-04 — `eval rules` keeps one report per rules file (Claude Code with Christian)
+
+### What changed
+- Branch `fix/eval-rules-out`, PR #27 (ADR-0044): `formcoach eval rules --rules X` used to
+  overwrite `reports/rules_validation.md` and its figure, the design-default result. The report
+  is now named after the rules file it grades (`rules.<name>.yaml` →
+  `reports/rules_validation_<name>.md`); `--out PATH` picks another name. A calibrated file
+  graded on the reps it was tuned on says so in its header (in-sample, not held-out).
+- PR #27 first also graded the calibrated rules in-sample and put the numbers in the paper.
+  PR #28 (Robert) does both and adds the held-out result, with the same in-sample numbers, so
+  PR #27 was cut down to the fix alone.
+
+### Verified, and how
+- Tests written first and watched failing: the name rule (`default_out`), grading a calibrated
+  file leaves the default report and figure byte-for-byte unchanged, `eval rules --out` through
+  the CLI, and the in-sample line. Full gate: see the PR.
+- On full MM-Fit (before the cut): the default report reproduces the committed one exactly.
+
+### Next
+- PR #27 conflicts with PR #28 in `cli.py`, `rules_eval.py` and `DECISIONS.md`. Merge #28 first,
+  then rebase #27 onto `main`.
+
+---
+
 ## 2026-12-04 — Final presentation plan and slide outline (Claude Code with Robert)
 
 ### What changed

@@ -856,3 +856,27 @@ while recording (so takes can be re-gated), which is not the gated configuration
 Consequences: transfer numbers are agreement between wrist and camera, not accuracy against
 ground truth, and one subject who is also a developer; the report header says so. All four
 commands are tested on synthetic takes only until the pilot is recorded.
+
+## ADR-0044 · `eval rules` names its report after the rules file it grades · 2026-12-04 · accepted
+
+Numbered after ADR-0040 to 0043 in PR #28 (held-out evaluations), which was open at the same time.
+
+Context: `formcoach eval rules` always wrote `reports/rules_validation.md` and
+`reports/figures/rules_validation_metrics.png`, whatever `--rules` file it graded, and had no
+`--out`. That report is the design-default result, so grading any other rules file (for example
+the calibrated `rules.mmfit-pose3d.yaml`) replaced it without a warning.
+
+Decision: the report is named after the rules file: `rules_validation.md` for the packaged
+`rules.yaml` (or no `--rules`), `rules_validation_<name>.md` for `rules.<name>.yaml`
+(`rules_eval.default_out`); `--out PATH` overrides it, as `eval loso` already allows. The figure
+follows the report (`figures/<report stem>_metrics.png`), the title names the rules file and the
+provenance line carries `--rules`. Alternative considered: `--out` alone, which leaves the
+overwrite as the default and relies on everyone remembering the flag.
+
+A rules file whose `calibrated_from.pose_source` is `mmfit-pose3d` is graded on the reps it was
+tuned on, so its report header says the result is in-sample and not held-out (CLAUDE.md rule 8).
+The held-out result is `formcoach eval rules-heldout` (PR #28). Limit: `calibrated_from` does not
+record `--workout`, so a file calibrated on a subset is still labelled in-sample.
+
+Consequences: the default report and figure keep their names, so the paper's links are
+unchanged. `make eval` is unchanged.

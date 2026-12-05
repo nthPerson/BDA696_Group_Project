@@ -16,6 +16,19 @@ reps per exercise: {'curl': 586, 'press': 540, 'raise': 557, 'squat': 637}
 wrote /home/…/reports/rules_validation.md and src/formcoach/rules/rules.mmfit-pose3d.yaml
 ```
 
+To grade another rules file, pass `--rules`. Each rules file gets its own report, named after
+it, so this does not replace `reports/rules_validation.md`, the design-default report (ADR-0044).
+`--out PATH` picks another name.
+
+```bash
+uv run formcoach eval rules --rules src/formcoach/rules/rules.mmfit-pose3d.yaml
+# -> reports/rules_validation_mmfit-pose3d.md + reports/figures/rules_validation_mmfit-pose3d_metrics.png
+```
+
+That report grades the thresholds on the same MM-Fit reps they were calibrated on, and says so
+in its header: pass rates near 0.95 follow from the 5th/95th percentile method and are **not a
+held-out result**.
+
 Gating benchmark (always-on vs energy vs the RF laptop gate) on the replay fixture and any
 `data/team/*/*` session with a `pose.parquet`; the laptop gate needs the RF model first:
 
@@ -48,6 +61,7 @@ uv run formcoach demo --source replay --headless --rules src/formcoach/rules/rul
 | `src/formcoach/eval/gating.py` | `evaluate(sessions, gates, out)` → `reports/gating.md` |
 | `src/formcoach/models/train.py` | `train_rf_gate(...)` → `models/gate_rf.joblib` (gitignored) for `--gate laptop` |
 | `reports/rules_validation.md`, `reports/gating.md` | the generated reports (committed) |
+| `reports/rules_validation_<name>.md` | the report for `--rules rules.<name>.yaml` (`rules_eval.default_out`) |
 | `tests/test_rules.py`, `tests/test_eval_rules_gating.py` | 27 tests: one perturbation per rule, correct reps pass, pipeline integration, report sections |
 
 ## 3. How it works

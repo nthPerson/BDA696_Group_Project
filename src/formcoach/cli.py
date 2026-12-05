@@ -502,18 +502,23 @@ def eval_rules(
     workout: Annotated[
         list[str] | None, typer.Option(help="Limit to MM-Fit workouts, e.g. w00")
     ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            help="Report path (default reports/rules_validation.md for rules.yaml, "
+            "reports/rules_validation_<name>.md for rules.<name>.yaml)."
+        ),
+    ] = None,
 ) -> None:
     """Correct-form pass rate + synthetic perturbation detection on MM-Fit pose -> reports/."""
     from formcoach.eval import rules_eval
 
+    out = out or rules_eval.default_out(rules)
     result = rules_eval.evaluate(
-        None, rules_path=rules, calibrate_out=calibrate_out, workouts=workout
+        None, out, rules_path=rules, calibrate_out=calibrate_out, workouts=workout
     )
     console.print(f"reps per exercise: {result['reps']}")
-    console.print(
-        f"[green]wrote[/] {rules_eval.DEFAULT_OUT}"
-        + (f" and {calibrate_out}" if calibrate_out else "")
-    )
+    console.print(f"[green]wrote[/] {out}" + (f" and {calibrate_out}" if calibrate_out else ""))
 
 
 @eval_app.command("rules-heldout")
