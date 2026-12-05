@@ -8,13 +8,18 @@ First Draft of the written report, generated 2026-11-12 from the approved outlin
   self-test logs under reports/logs/. Recall and false-open rates in Table 4 are computed from the
   pooled confusion matrices in those reports. Do not type in a number that no script produced.
 - [TODO] = information only the team has. [TBD] = a measurement that has not been run yet.
-- Open [TODO]s: course title, and whether the course needs a statement on AI-assisted development
-  (most of the code was written with Claude Code, see docs/STATUS.md).
-- Open [TBD]s, in the order they unblock the paper: team validation recordings and transfer
-  (Table 10), gating benchmark on full sessions with the on-device gate and real pose inference
-  (Table 8), rule pass/detection rates under the calibrated thresholds (Table 7), feedback latency,
-  battery life, pose-model ablation, CNN on the exercise task, tuning and ablations (Section 6.3),
-  the remaining EDA figures (Section 4).
+- Open [TODO]s: one-paragraph biography per co-author (required for the final report, end of Section 10),
+  and whether the course needs a statement on AI-assisted development (most of the code was
+  written with Claude Code, see docs/STATUS.md).
+- Revised 2026-12-04 after the instructor's feedback on the first draft: held-out rule
+  calibration (Table 7), per-exercise repetition counts (Table 6), which dataset feeds which task
+  (Table 1b), gating on whole workouts with held-out subjects (Section 7.5).
+- Open [TBD]s, all from Robert's pilot recording (docs/howto/pilot-recording.md): pose cost per
+  frame (reports/pose_cost.md, Section 7.6), feedback latency (reports/latency.md, Section 7.6),
+  gating with the wearable's own gate on our takes (reports/gating.md, Section 7.7), public-trained
+  gates on our sensor (reports/transfer.md, Table 10), battery life. Not planned any more and to
+  be stated as not done: pose-model ablation, CNN on the exercise task, Optuna tuning, the
+  remaining EDA figures (Section 4).
 - Figures: Figure 4 (architecture) is drawn by docs/report/figures/make_architecture.py. The others are the
   generated PNGs under reports/figures/ and are linked by relative path, which renders on GitHub
   and in the VS Code preview. If the text is pasted into Word or Google Docs, insert the PNGs by hand.
@@ -30,7 +35,7 @@ First Draft of the written report, generated 2026-11-12 from the approved outlin
 |---|---|
 | **Authors** | Robert Ashe (group leader), rashe7414@sdsu.edu · Christian Byars, cbyars9785@sdsu.edu · Ruby Rios Ramirez, rriosramirez5574@sdsu.edu · Bryce Hall, bhall4430@sdsu.edu · Rochelle Reyes, rreyes2818@sdsu.edu |
 | **Group name** | FormCoach |
-| **Course** | BDA 696, [TODO: course title], San Diego State University, Fall 2026 |
+| **Course** | BDA 696, Processing and Modeling Big Data, San Diego State University, Fall 2026 |
 | **Instructor** | Professor Ryan Lafler |
 | **Repository** | https://github.com/nthPerson/BDA696_Group_Project (public) |
 
@@ -56,11 +61,17 @@ training, a random forest detects exercise with macro-F1 0.87 on RecoFit, agains
 motion-energy threshold; a 6,390-parameter convolutional network reaches 0.84, and 0.83 after 8-bit
 quantization. The quantized model occupies 16.8 KB and runs in 13.4 ms on the microcontroller.
 Pose-based repetition counting is within 0.25 repetitions per set for three of the four exercises.
-In a first replay test, gating with the energy threshold reproduced every repetition and fault of
-always-on vision while processing 83% of the frames. Several rule thresholds written from
-anatomy fired on nearly every correct repetition and had to be calibrated per pose source. The full-session gating
-benchmark, feedback latency, and transfer to the team's own sensor are not yet measured. The
-contribution is an open reference design for sensor-gated vision on commodity hardware.
+The main claim was tested on 5.1 hours of whole MM-Fit workouts, with the gate trained without
+the people it was tested on. With the firmware's settings the quantized gate skipped 45% of the
+camera frames but the system lost 6% of the repetitions that always-on vision counted, mostly
+the first repetition of a set. With a four-second frame buffer, a setting chosen without the test
+subjects, it reproduced 98.8% of the repetitions with the same feedback on 98.3% of them while
+processing 64% of the frames; it counted as accurately as always-on vision against the labelled
+counts and gave half as much feedback during rest. Rule thresholds written from anatomy fired on
+nearly every correct repetition; after calibration, 6 of 11 rules work on subjects held out of
+the calibration. Processor cost per frame, feedback latency and transfer to the team's own
+sensor come from a one-person pilot recording [TBD]. The contribution is an open reference
+design for sensor-gated vision on commodity hardware, with its limits measured.
 
 **Keywords:** wearable inertial sensing; human activity recognition; pose estimation; TinyML;
 sensor-gated computer vision; exercise form feedback
@@ -123,6 +134,25 @@ samples from 114 subjects, well above the course guideline of 25,000 observation
 | License | MIT (video CC BY 4.0) | CDLA-Permissive-2.0 | CC BY 4.0 |
 | Role | pose, repetition counts, cross-dataset test | gate and exercise-recognition training | within-dataset robustness check |
 
+**Table 1b.** Which dataset is used for which task. "Held-out" always means subjects that took no
+part in training or calibration for the number reported.
+
+| Task | Trained or calibrated on | Evaluated on | Results |
+|---|---|---|---|
+| Gate, exercise in progress (model comparison) | RecoFit, training subjects | RecoFit, held-out subjects | Table 4 |
+| Gate and exercise recognition, per dataset | each dataset alone, training subjects | the same dataset, held-out subjects | Table 5 |
+| Gate and exercise recognition, across datasets | RecoFit | MM-Fit | Table 5 |
+| Gate on the wearable (deployed int8 CNN) | RecoFit and MM-Fit together | on-device timing and memory | Table 9 |
+| Repetition counting | nothing is trained (adaptive thresholds) | MM-Fit: pose and watch IMU against the labelled counts | Table 6 |
+| Form rules | MM-Fit 3-D pose, calibration subjects | MM-Fit 3-D pose, held-out subjects | Table 7 |
+| Gated against always-on vision | RecoFit, and MM-Fit without the held-out subjects | MM-Fit workouts of the held-out subjects | Section 7.5 |
+| Transfer to our sensor | public data only | team recordings | Section 7.7 |
+
+RecGym appears in one place only: the within-RecGym rows of Table 5. Its signals are min–max
+normalized to [0, 1] with no physical units, so it is never pooled with RecoFit or MM-Fit, never
+used to train the gate that runs on the wearable, and never used for repetition counting, rules
+or gating (it has no pose and no repetition counts).
+
 **Why these data fit.** RecoFit provides the many-subject cohort that makes unseen-subject
 evaluation meaningful. MM-Fit is the only public set we found with synchronized wrist IMU, pose
 and repetition counts for all four of our exercises (squats, bicep curls, dumbbell shoulder press,
@@ -144,10 +174,13 @@ gravity cannot be recovered; RecGym is therefore evaluated only within itself an
 the SI-unit data. We have not yet downloaded the MM-Fit video: the 3-D pose that the MM-Fit authors
 derived from it is sufficient for the pose pipeline so far.
 
-**Team validation recordings.** About one hour from five team members (coded S1–S5) wearing our
-device is planned: per person, two correct-form sets of each exercise plus one set with a scripted
-fault. Webcam video stays on its owner's laptop; only derived pose and IMU files are shared. The
-recording protocol is written but the recordings have not been made [TBD].
+**Team recordings.** The plan was about one hour from five team members wearing our device. What
+the schedule allowed is a pilot by one team member (coded S1) with one wearable: for each
+exercise a take of three sets of ten with rest between them, a short set with a scripted fault,
+and two minutes of non-exercise movement, about 25 minutes in all [TBD: recorded on ...]. The
+application stores the IMU stream, the gate state the wearable computed, and the pose
+landmarks; no video is stored. One person who is also a developer is a check that the system
+runs on our sensor, not a validation set, and Section 7.7 is labelled accordingly.
 
 ## 3. Data Processing and Preparation
 
@@ -249,10 +282,10 @@ exercises, so per-subject scores for exercise recognition vary widely (median ma
 minimum 0.27, against 0.80 pooled). We therefore report results pooled over folds and give the
 per-fold spread beside them.
 
-**Not yet produced [TBD].** The outline also planned a per-subject coverage heat map, a
+**Not produced.** The outline also planned a per-subject coverage heat map, a
 cross-dataset comparison of gravity direction and feature distributions (PCA), and a feature
 correlation matrix. The cross-dataset shift is so far measured only through the transfer
-experiment in Section 7.2.
+experiment in Section 7.2; these figures were dropped in favour of testing the main claim.
 
 ## 5. Methodology and System Architecture
 
@@ -320,11 +353,11 @@ Six comparisons were planned, each against a defined baseline. Table 3 gives the
 | Component | Baseline | Alternatives | Status |
 |---|---|---|---|
 | Gate | motion-energy threshold | random forest, CNN, CNN int8 | done on identical unseen-subject folds (Table 4) |
-| Exercise recognition | none (majority class is "other") | random forest; CNN | forest done (Table 5); CNN [TBD] |
+| Exercise recognition | none (majority class is "other") | random forest; CNN | forest done (Table 5); CNN not done |
 | Repetition counting | IMU peak detection | pose, IMU + pose fusion | peaks and pose done (Table 6); fusion on one session only |
-| Rule thresholds | values written from anatomy | calibrated per pose source | design values evaluated (Table 7); calibrated [TBD] |
-| System | always-on vision | energy gate, laptop model gate, on-device gate | one 30 s session, no on-device gate yet (Table 8) |
-| Pose model | MediaPipe Lite | Full, Heavy | [TBD] |
+| Rule thresholds | values written from anatomy | calibrated per pose source | both evaluated, calibrated ones on held-out subjects (Table 7) |
+| System | always-on vision | energy gate, forest gate, int8 CNN gate, ideal gate | done on 5.1 h of whole workouts with held-out subjects (Tables 8 to 8c); on our own sensor [TBD] |
+| Pose model | MediaPipe Lite | Full, Heavy | not done; only Lite was used |
 
 ### 6.2 Why these comparisons
 
@@ -358,8 +391,12 @@ points of macro-F1. Post-training quantization cost 0.5 points (Table 4), so it 
 evaluated on five subject-grouped folds. The baseline and the forest were re-run on exactly those
 folds so that Table 4 compares models on identical test subjects.
 
-**Not yet done [TBD].** Hyperparameter tuning with Optuna, feature and augmentation ablations, a
-sweep of the hysteresis constants, and longer CNN training (the fold models ran for 10 epochs).
+**Gate settings and a frame buffer.** The gate's opening and closing delays were swept on whole
+workouts together with a frame buffer that the first draft did not have (Section 7.5). The
+buffer, not the delays, is what recovers the repetitions lost at the start of a set.
+
+**Not done.** Hyperparameter tuning with Optuna, feature and augmentation ablations, and longer
+CNN training (the fold models ran for 10 epochs) were planned and were not carried out.
 
 ## 7. Evaluation and Results
 
@@ -426,16 +463,19 @@ recordings exist.
 
 ### 7.3 Repetition counting
 
-**Table 6.** Repetition-count error per set against MM-Fit labels: mean absolute error in
-repetitions, with the share of sets counted exactly (`reports/baseline_repcount.md`,
-`reports/rules_validation.md`). The IMU baseline is scored on both watches.
+**Table 6.** Repetition counting per exercise on MM-Fit, all 21 workouts and 10 subjects
+(`reports/rules_validation.md`, `reports/baseline_repcount.md`). Error is the mean absolute
+difference per set between the counted and the labelled repetitions; "exact" is the share of
+sets counted exactly. The pose counter is scored once per set; the IMU baseline is scored on
+each of the two watches, so it has twice as many set recordings.
 
-| Exercise | IMU peak detection (baseline) | Pose, adaptive thresholds |
-|---|---|---|
-| Curl | 0.69 (50%) | 0.22 (92%) |
-| Press | 3.66 (18%) | 0.97 (5%) |
-| Raise | 1.87 (38%) | 0.04 (98%) |
-| Squat | 3.71 (23%) | 0.03 (97%) |
+| Exercise | Sets | Labelled repetitions | Found by pose | Pose error (exact) | IMU set recordings | IMU peak-detection error (exact) |
+|---|---|---|---|---|---|---|
+| Curl | 59 | 599 | 586 | 0.22 (92%) | 118 | 0.69 (50%) |
+| Press | 60 | 598 | 540 | 0.97 (5%) | 120 | 3.66 (18%) |
+| Raise | 56 | 559 | 557 | 0.04 (98%) | 112 | 1.87 (38%) |
+| Squat | 64 | 639 | 637 | 0.03 (97%) | 128 | 3.71 (23%) |
+| All four | 239 | 2,395 | 2,320 | | 478 | |
 
 Pose-based counting is far more accurate than the IMU baseline, which over-counts slow exercises
 with its default settings. Feedback is given per repetition, so this accuracy matters directly: a
@@ -444,62 +484,219 @@ The pose counter finds 540 of 598 press repetitions and is exact on only 5% of s
 loses about one repetition in almost every set. The likely cause is that the adaptive thresholds
 need the range of motion to build up before the first repetition counts, but this is not confirmed.
 Fusion of IMU and pose has been run only on the 30-second demonstration session, where the IMU
-counted 17, pose counted 10, and fusion returned the correct 10. A dataset-wide fusion result is
-[TBD].
+counted 17, pose counted 10, and fusion returned the correct 10. Fusion was not evaluated on the
+whole dataset. The press result is consistent with what Section 7.5 finds for gating: a counter
+that starts at the edge of a set loses the first repetition.
 
 ### 7.4 Form rules
 
-No dataset labels form faults for our exercises, so each rule is tested in two ways on 2,320 MM-Fit
-repetitions. Specificity is the pass rate on the repetitions as recorded, taken as correct form.
-Sensitivity is the detection rate after a synthetic fault is applied to the same repetitions, for
-example scaling the range of motion by 0.7 or adding 25° of trunk lean.
+No dataset labels form faults for our exercises, so each rule is tested in two ways on the 2,320
+MM-Fit repetitions of Table 6. Specificity is the pass rate on the repetitions as recorded.
+MM-Fit does not say that its participants used correct form; we *treat* every recorded repetition
+as correct, so a flagged repetition counts as a false alarm even though some of them may really
+be poor form. Sensitivity is the detection rate after a synthetic fault is applied to the same
+repetitions, for example scaling the range of motion by 0.7 or adding 25° of trunk lean. A
+synthetic fault shows that a rule responds to that change in the angle series. It does not show
+that the rule catches faults as people actually make them, and we regard it as limited evidence.
 
-**Table 7.** Rules with design-default thresholds on MM-Fit 3-D pose (`reports/rules_validation.md`).
+Thresholds are evaluated in three ways. *Design* thresholds are the values written from anatomy.
+*Calibrated, same subjects* places each threshold at the 5th or 95th percentile of all MM-Fit
+repetitions and judges those same repetitions, which is how the first draft's calibrated file was
+made and which cannot fail on specificity by construction. *Calibrated, held-out subjects* is the
+honest version: the ten subjects are split into five groups of two, each group is judged with
+thresholds calibrated on the other eight, and the results are pooled. We call a rule *working*
+when it passes at least 90% of unmodified repetitions and detects at least 90% of the injected
+faults.
 
-| Synthetic fault | Rule expected to fire | Pass rate, unmodified | Detection rate, with fault |
-|---|---|---|---|
-| Curl, range × 0.7 | `CURL_PARTIAL_ROM` | 0.000 | 1.000 |
-| Curl, elbow shifted | `CURL_SWING` | 1.000 | 1.000 |
-| Curl, speed × 2 | `CURL_TOO_FAST` | 0.642 | 1.000 |
-| Press, no lockout | `PRESS_NO_LOCKOUT` | 0.000 | 1.000 |
-| Press, trunk lean 25° | `PRESS_TRUNK_LEAN` | 0.420 | 1.000 |
-| Raise, bent elbow | `RAISE_BENT_ELBOW` | 0.104 | 1.000 |
-| Raise, partial | `RAISE_PARTIAL` | 1.000 | 0.363 |
-| Squat, shallow | `SQUAT_SHALLOW` | 0.463 | 0.936 |
-| Squat, trunk lean 25° | `SQUAT_FORWARD_LEAN` | 1.000 | 0.192 |
-| Squat, knee valgus | `SQUAT_KNEE_VALGUS` | 0.931 | 0.557 |
-| Squat, speed × 2 | `SQUAT_TOO_FAST` | 0.143 | 1.000 |
+**Table 7.** Form rules on MM-Fit 3-D pose: pass rate on unmodified repetitions / detection rate
+with the synthetic fault (`reports/rules_heldout.md`, from `formcoach eval rules-heldout`).
 
-A useful rule needs both numbers to be high, and with the design thresholds only `CURL_SWING`
-achieves that. The table shows two distinct failures. Rules such as `CURL_PARTIAL_ROM` and
-`PRESS_NO_LOCKOUT` detect every synthetic fault only because they fire on every repetition, faulty
-or not; their thresholds assume anatomical angles that this pose source never reports. Rules such
-as `SQUAT_FORWARD_LEAN` never fire on normal repetitions but miss most injected faults, so their
-thresholds are too loose. The engine itself behaves as intended; the thresholds do not transfer
-between pose sources. The calibrated rules file addresses the first failure by construction. Its
-pass and detection rates have not yet been regenerated [TBD], and the webcam thresholds rest on
-one person (Section 6.3).
+| Synthetic fault | Rule expected to fire | Repetitions | Design thresholds | Calibrated, same subjects | Calibrated, held-out subjects | Works held out |
+|---|---|---|---|---|---|---|
+| Curl, range × 0.7 | `CURL_PARTIAL_ROM` | 586 | 0.000 / 1.000 | 0.898 / 0.817 | 0.901 / 0.814 | no |
+| Curl, elbow shifted | `CURL_SWING` | 586 | 1.000 / 1.000 | 0.922 / 1.000 | 0.911 / 1.000 | yes |
+| Curl, speed × 2 | `CURL_TOO_FAST` | 586 | 0.642 / 1.000 | 0.949 / 0.985 | 0.939 / 0.978 | yes |
+| Press, no lockout | `PRESS_NO_LOCKOUT` | 540 | 0.000 / 1.000 | 0.950 / 0.904 | 0.933 / 0.859 | no |
+| Press, trunk lean 25° | `PRESS_TRUNK_LEAN` | 540 | 0.420 / 1.000 | 0.950 / 0.996 | 0.926 / 0.957 | yes |
+| Raise, bent elbow | `RAISE_BENT_ELBOW` | 557 | 0.104 / 1.000 | 0.950 / 0.050 | 0.892 / 0.108 | no |
+| Raise, partial | `RAISE_PARTIAL` | 557 | 1.000 / 0.363 | 0.950 / 1.000 | 0.910 / 1.000 | yes |
+| Squat, shallow | `SQUAT_SHALLOW` | 637 | 0.463 / 0.936 | 0.900 / 0.834 | 0.845 / 0.837 | no |
+| Squat, trunk lean 25° | `SQUAT_FORWARD_LEAN` | 637 | 1.000 / 0.192 | 0.950 / 0.994 | 0.920 / 0.987 | yes |
+| Squat, knee valgus | `SQUAT_KNEE_VALGUS` | 637 | 0.931 / 0.557 | 0.947 / 0.432 | 0.937 / 0.529 | no |
+| Squat, speed × 2 | `SQUAT_TOO_FAST` | 637 | 0.143 / 1.000 | 0.942 / 1.000 | 0.942 / 1.000 | yes |
+
+With the design thresholds only `CURL_SWING` works. The design column shows two distinct
+failures. Rules such as `CURL_PARTIAL_ROM` and `PRESS_NO_LOCKOUT` detect every synthetic fault only
+because they fire on every repetition, faulty or not: their thresholds assume anatomical angles
+that this pose source never reports. Rules such as `SQUAT_FORWARD_LEAN` never fire on normal
+repetitions but miss most injected faults, so their thresholds are too loose.
+
+Calibration fixes most of this, and it survives the separation of subjects: **6 of 11 rules work
+on held-out subjects**, against 7 of 11 when the same subjects are used for calibration and
+evaluation and 1 of 11 with the design values. The one rule that held-out evaluation removes is
+`PRESS_NO_LOCKOUT`, whose detection falls from 0.904 to 0.859. Holding subjects out lowers the pass
+rate of the calibrated rules a little, from 0.90 to 0.95 by construction to between 0.82 and
+0.94 across all 16 rules, which is the size of the optimism in the same-subject numbers.
+
+Five rules do not work on this pose source even after calibration, and they fail in different
+ways. `CURL_PARTIAL_ROM` and `SQUAT_SHALLOW` are close (pass 0.85 to 0.90, detection 0.81 to
+0.84): a 30% loss of range is not always enough to cross a threshold that must also tolerate
+the natural spread between people. `SQUAT_KNEE_VALGUS` detects about half of the injected faults
+under every threshold; knee tracking from a single frontal 3-D pose is too noisy for it.
+`RAISE_BENT_ELBOW` cannot be calibrated at all: in MM-Fit pose a nominally straight arm at the
+top of a raise already reads as bent, so the calibrated threshold moves from 140° to between 95°
+and 112°, and the synthetic bent elbow no longer crosses it (detection 0.108).
+
+The pooled numbers also hide a dependence on who the thresholds were calibrated on. In the
+worst of the five folds the pass rate falls as low as 0.33 for `RAISE_BENT_ELBOW` and
+`RAISE_TOO_FAST` and 0.42 for `PRESS_NO_LOCKOUT` (`reports/rules_heldout.md`, second table). The
+folds are small, two subjects and as few as 186 repetitions, so these are noisy, but they mean
+that a person whose movement differs from the calibration group can still be flagged on most
+repetitions. Ten subjects are not enough to calibrate thresholds for people in general. The
+engine itself behaves as intended; what does not transfer is the threshold, between pose sources
+and to a lesser degree between people. The webcam thresholds rest on one person (Section 6.3)
+and have no held-out evaluation at all.
 
 ### 7.5 Gated versus always-on vision
 
-**Table 8.** Gating on one replayed 30-second MM-Fit session containing a set of ten curls, 898
-pose frames (`reports/gating.md`). "Laptop model" is the random forest running on the laptop.
+This is the test of the hypothesis. The first draft ran it on one 30-second clip; here it runs on
+whole workouts, with exercise, rest and transitions, and with every learned gate judged on people
+it never saw.
 
-| Gate | Frames processed | Repetitions | Faults | Same feedback as always-on |
-|---|---|---|---|---|
-| Always-on (baseline) | 897 (99.9%) | 10 | 25 | (reference) |
-| Energy threshold | 744 (82.9%) | 10 | 25 | yes |
-| Laptop model | 711 (79.2%) | 9 | 22 | no |
+**Benchmark.** Each of the 21 MM-Fit workouts is cut into *exercise blocks*: the consecutive sets
+of one of our four exercises together with the rest between them and half of the pause before
+and after. This gives 81 blocks from all 10 subjects, 5.1 hours of left-watch IMU and 3-D pose,
+with 239 labelled sets and 2,395 labelled repetitions. Only 28.3% of the frames lie inside a
+labelled set; the rest is rest and transitions. Each block is replayed through the same pipeline
+as the demonstration: once with every frame processed (always-on) and once per gate, where the
+angle, counting and rule stages only see the frames the gate lets through. Every gated run is
+then compared with the always-on run of the same block, repetition by repetition (two
+repetitions match when they overlap by at least half of the shorter one).
 
-This is the first evidence on the hypothesis, and it is mixed. The energy gate reproduced every
-repetition and fault while skipping 17% of the frames. The model gate skipped more but lost one
-repetition at a gate boundary, and with it three faults; a gate that opens late changes the
-feedback, which the hypothesis does not allow. The result is also limited in three ways. It is a
-single session. The session was cut closely around one set, so there was little idle time to skip;
-on whole MM-Fit workouts only a quarter of the time is exercise (Section 4). And the replay reads
-stored pose instead of running pose inference, so its CPU and wall-clock figures do not measure
-the cost that gating is meant to save, and we do not report them. A benchmark on full sessions,
-with MediaPipe running and with the on-device gate, is [TBD].
+The learned gates are held out. The ten subjects are dealt into five groups of two (the same
+groups as in Section 7.4). For each group, a random forest and an int8 CNN are trained on
+RecoFit plus the other eight MM-Fit subjects, with the recipes of Section 5, and gate only the
+blocks of the two subjects they never saw. The int8 CNN is run exactly as the firmware runs it,
+including the firmware's quantization of each input window. Two reference gates frame the
+result: always-on, and an *ideal* gate that opens exactly during the labelled sets, which is the
+fewest frames any gate could process. The model flashed on the wearables is listed for context
+only, because it was trained on most of these subjects.
+
+**Table 8.** Gated against always-on vision with the firmware's settings (the gate opens after two
+consecutive active windows and closes after six seconds of idle windows), 81 blocks, 2,342
+always-on repetitions inside labelled sets (`reports/gating_heldout.md`). "Count error" is the
+mean absolute error per set against the labelled count. It is computed like Table 6 but is not
+comparable with it: here the counter runs continuously over a whole block and a repetition
+belongs to the set its midpoint falls in, while in Table 6 the counter starts fresh on each set.
+
+| Gate | Subjects | Frames processed | Always-on repetitions reproduced | Missed (first of a set) | Same feedback on reproduced repetitions | Count error | Repetitions counted outside sets |
+|---|---|---|---|---|---|---|---|
+| Always-on (baseline) | | 100% | (reference) | | | 0.42 | 430 |
+| Ideal gate (labelled sets) | | 28.2% | 96.2% | 88 (25) | 94.9% | 0.33 | 0 |
+| Energy threshold | | 57.4% | 82.2% | 418 (90) | 96.9% | 1.98 | 261 |
+| Random forest | held out | 35.7% | 83.9% | 378 (157) | 96.6% | 1.81 | 92 |
+| CNN, int8 | held out | 54.6% | 93.6% | 151 (88) | 97.5% | 0.91 | 175 |
+| CNN, int8, as flashed | seen | 47.6% | 93.5% | 152 (95) | 96.8% | 0.88 | 146 |
+
+With the firmware's settings the hypothesis does not hold. The held-out CNN gate skips 45% of
+the frames, but the gated system loses 151 of 2,342 repetitions (6.4%), and its count error
+doubles from 0.42 to 0.91 repetitions per set. More than half of the lost repetitions (88) are
+the first repetition of a set. The gate needs two windows of movement before it opens, and the
+repetition counter then needs to see the range of the movement before it counts, so a set that
+starts from rest loses its first repetition. The forest is the more selective gate (it processes
+36% of the frames, close to the ideal 28%) but it opens later, a median of 1.9 s into a set, and
+loses 16% of the repetitions. The energy threshold is worse on both axes. Where a repetition is
+found by both runs, the feedback is the same in 97 to 98% of cases for every gate, so the damage
+is almost entirely in missed repetitions, not in changed feedback.
+
+Two further observations change how the baseline should be read. First, always-on vision is not
+a gold standard: it counts 430 repetitions outside every labelled set, 16% of everything it
+counts, while people pick up, put down and adjust the weights. Each of those would receive
+feedback nobody asked for. Second, even the ideal gate loses 3.8% of always-on's repetitions,
+because the counter loses the frames just before a set that let it settle. Both point to the
+same remedy: the frames from just before the gate opened.
+
+**A frame buffer.** We added one mechanism to the replay: the last few seconds of camera frames
+are held in memory while the gate is closed, and when the gate opens they are processed first.
+Each gate was run at twelve settings: opening after one or two active windows, closing after 6
+or 20 seconds, and a buffer of 0, 2 or 4 seconds. All twelve are listed for every gate in
+`reports/gating_heldout.md` and drawn in Figure 6. To avoid choosing the best-looking setting on
+the test subjects, the setting is chosen per fold on the *other* eight subjects (the fewest
+frames that keep at least 98% of always-on's repetitions) and then scored on the two held-out
+subjects. The 98% target itself is our choice, and we made it after seeing the full table of
+settings; the same procedure with targets of 95, 97 and 99% is reported next to it.
+
+**Table 8b.** The same benchmark with each gate's setting chosen without the test subjects
+(`reports/gating_heldout.md`, "Settings chosen without the test subjects"). "Exact sets" is the
+share of labelled sets counted exactly.
+
+| Gate | Subjects | Setting chosen | Frames processed | Repetitions reproduced | Missed (first of a set) | Same feedback | Count error | Exact sets | Outside sets |
+|---|---|---|---|---|---|---|---|---|---|
+| Always-on (baseline) | | | 100% | (reference) | | | 0.42 | 63.2% | 430 |
+| Ideal gate | | 4 s buffer | 33.4% | 97.4% | 60 (0) | 98.2% | 0.36 | 72.8% | 16 |
+| Energy threshold | | opens after 1 window, 20 s hold, 4 s buffer (4 of 5 folds) | 82.6% | 93.0% | 165 (22) | 99.4% | 1.05 | 54.4% | 363 |
+| Random forest | held out | opens after 1 window, 20 s hold, 4 s buffer | 62.7% | 98.0% | 47 (23) | 97.6% | 0.51 | 64.0% | 264 |
+| **CNN, int8** | **held out** | **firmware settings, 4 s buffer** | **63.5%** | **98.8%** | **28 (12)** | **98.3%** | **0.46** | **65.3%** | **224** |
+| CNN, int8, as flashed | seen | firmware settings, 4 s buffer | 55.5% | 99.1% | 22 (8) | 98.0% | 0.44 | 66.5% | 193 |
+
+![Figure 6](../../reports/figures/gating_heldout_tradeoff.png)
+
+**Figure 6.** Frames processed against always-on repetitions reproduced, for every gate and
+setting. Large markers are the firmware's settings; small markers are the other eleven settings
+of the same gate. Up and to the left is better; the ideal gate marks the fewest frames possible.
+
+With a four-second frame buffer and the firmware's own gate settings, the held-out int8 CNN gate
+reproduces 98.8% of always-on's repetitions, gives the same feedback on 98.3% of them, and
+processes 64% of the frames. Measured against the labelled counts it is as accurate as always-on
+vision (0.46 against 0.42 repetitions per set; 65% against 63% of sets exact), it never misses a
+whole set, and it counts about half as many repetitions outside the sets (224 against 430). The
+selection procedure chose the firmware's opening and closing settings in every fold, so the
+wearable needs no change; the buffer lives on the laptop. The result does not hinge on the 98%
+target. With a target of 95 or 97% the same procedure settles on a two-second buffer (59 to 60%
+of the frames, 97.3% of the repetitions); with 99% it keeps the four-second buffer and opens the
+gate after one active window in four of the five folds (72% of the frames, 99.1% of the
+repetitions).
+
+**Table 8c.** The held-out int8 CNN gate per exercise: firmware settings / with the chosen frame
+buffer (`reports/gating_heldout.md`).
+
+| Exercise | Blocks | Always-on repetitions | Frames processed | Repetitions reproduced | Missed | Count error (always-on) |
+|---|---|---|---|---|---|---|
+| Curl | 21 | 574 | 53.0% / 62.4% | 90.6% / 98.6% | 54 / 8 | 1.25 / 0.51 (0.42) |
+| Press | 20 | 609 | 53.2% / 61.1% | 97.2% / 99.5% | 17 / 3 | 0.55 / 0.65 (0.58) |
+| Raise | 19 | 549 | 50.8% / 59.4% | 94.2% / 99.1% | 32 / 5 | 0.70 / 0.23 (0.21) |
+| Squat | 21 | 610 | 63.5% / 73.7% | 92.1% / 98.0% | 48 / 12 | 1.11 / 0.45 (0.45) |
+
+The buffer helps every exercise. The squat is the weakest case for a wrist sensor, as expected:
+the wrist moves least, the gate opens latest (a median of 0.8 s into the set), and the gate
+stays open for the largest share of frames.
+
+**What this does and does not show.** The hypothesis as we wrote it, *the same* feedback at a
+fraction of the frames, is not met exactly: the gated and always-on outputs are identical for
+52% of the blocks, and 28 repetitions are still lost. What the evidence supports is a weaker and
+more precise statement: on unseen subjects, a wrist gate with a short frame buffer reproduces
+98.8% of always-on's repetitions with the same feedback on 98.3% of them, matches its counting
+accuracy against ground truth, and gives less unrequested feedback during rest, while processing
+64% of the frames. The saving is real but modest. An ideal gate would process 33%; the gap is
+the CNN's false openings, which Table 4 already showed to be its weakness (it calls 13 to 17% of
+the held-out idle windows active), and which a longer training run or the forest's features
+could reduce.
+
+The limits of this result are as follows. (1) The replay reads MM-Fit's stored 3-D pose and runs
+no pose model, so it measures frames, not processor time. Frames are the cost that pose
+estimation scales with; the per-frame cost on a laptop is measured separately (Section 7.6).
+(2) It is ten subjects in one laboratory with a smartwatch on the left wrist, not our wearable.
+(3) The frame buffer is evaluated in replay and is not yet part of the live application. In live
+use the buffered frames must be processed in a burst when the gate opens, which delays the
+feedback on the first repetition of a set by the time that burst takes, and four seconds of
+frames are held in memory while the gate is closed. (4) Twelve settings and a 98% target are our
+choices, and the target was chosen after the settings had been compared; every setting and three
+other targets are reported. The choice of setting is also not fully blind to the test subjects:
+the blocks used to choose it are gated by models whose training data included the test
+subjects, although no test block takes part in the choice.
+(5) The first draft's single-clip result (Table 8 there) is withdrawn: that clip's IMU stream had
+not been resampled to 50 Hz, so the model gate was given windows of about one second instead of
+two.
 
 ### 7.6 On-device and live operation
 
@@ -514,19 +711,38 @@ self-test logs in `reports/logs/`).
 | Inference time, median / 95th percentile | 13.40 ms / 13.47 ms |
 | Firmware image | 643,792 bytes |
 | Sample rate and drops over USB serial | 50.0 Hz, 0 dropped |
-| Battery life, Bluetooth drop rate over a workout | [TBD] |
+| Battery life | more than 30 minutes of active use on one charge (one unit, not run to empty) |
+| Pose estimation on the laptop: time per frame; processor load with and without pose | [TBD: `reports/pose_cost.md`] |
+| Feedback latency, repetition end to cue on screen (target under 500 ms) | [TBD: `reports/latency.md`] |
 
 The model fits with a wide margin: it uses about 15% of its memory budget, and one inference every 0.5
 seconds occupies the processor for under 3% of the time. Four wearables have been assembled and
 flashed. In their self-tests all four detect the IMU, stream at 50 Hz without drops, read gravity
 within 5% of 1 g, and run inference in 13.4 ms; two have a push button that does not register. The
 live application runs MediaPipe Lite on a webcam at about 30 frames per second on one team
-member's laptop, counting and judging each arm separately. The end-to-end path with the wearable's
-gate driving the camera has not yet been run with real sensor data, and feedback latency is [TBD].
+member's laptop, counting and judging each arm separately. The end-to-end path, with the
+wearable's gate deciding over Bluetooth when the laptop runs pose estimation, ran with a real
+unit on 2026-11-18.
+
+Section 7.5 measures gating in frames. To turn frames into processor time we measure, on the
+laptop with its webcam, the load of reading the camera alone and of running MediaPipe on every
+frame; a gate that processes a fraction *f* of the frames then costs about
+idle + *f* × (pose − idle). [TBD: with the measured values and *f* = 0.64, state the saving.]
 
 ### 7.7 Transfer to our own sensor
 
-**Table 10.** Public-trained models on team recordings: [TBD]. The recordings have not been made.
+This section is a pilot with one person and one wearable (Section 2), and its results are
+preliminary by design.
+
+**Table 10.** Gates trained on public data, on our own sensor: share of exercise windows detected
+and share of idle windows called active, for the energy threshold, the forest and the int8 CNN,
+and how often the gate state computed on the wearable agrees with the same model run on the
+laptop [TBD: `reports/transfer.md`]. The labels come from the camera (a stretch counts as
+exercise where always-on vision counted repetitions), not from a person marking the recording.
+
+**Table 10b.** Gated against always-on vision on our own takes, with the gate state the wearable
+sent: frames processed, repetitions reproduced, missed and extra, same feedback
+[TBD: `reports/gating.md`].
 
 ## 8. Discussion, Applications and Limitations
 
@@ -539,10 +755,18 @@ four exercises. The fourth objective, valid form rules, is not yet met: the engi
 thresholds must be calibrated for each pose source, and a webcam is a different source from the
 dataset used for calibration.
 
-The hypothesis itself is open. The one gating test shows that identical feedback at lower cost is
-achievable, and also shows the way it fails: a gate that opens late drops the first repetition. The
-practical consequence is that the gate should be tuned for recall and fast opening, and should err
-toward staying open.
+The hypothesis is answered more precisely than "yes" or "no". On whole workouts and unseen
+subjects, the gate as deployed does not give the same feedback as always-on vision: it loses 6%
+of the repetitions, most of them the first of a set. The loss is not mainly the gate's
+classification error. Even a perfect gate loses repetitions, because a counter that starts from
+nothing at the moment the gate opens has missed the start of the movement. Keeping the last four
+seconds of frames and processing them when the gate opens removes most of the loss: 98.8% of
+the repetitions are reproduced, with the same feedback on 98.3% of them, at 64% of the frames.
+The result also corrects an assumption in the hypothesis. Always-on vision is not the ideal to
+be matched: it produces about 16% of its repetitions during rest, and gating removes about half of
+those. The practical consequences are that a gated system needs a frame buffer, that the gate
+should be tuned for recall, and that the remaining cost is false openings, where the int8 CNN
+is weaker than the forest.
 
 **Trade-offs.** The forest is the more accurate gate but depends on 63 floating-point features
 that the firmware does not compute; the CNN is less accurate but deployable. Rules are transparent
@@ -560,8 +784,9 @@ than the general population. The public sensors sit on the forearm or a smartwat
 device, and the transfer result in Section 7.2 shows how much that can matter. There are no real
 form-fault labels: rule sensitivity is measured with synthetic perturbations, which may not
 resemble real faulty movement, and "correct form" is assumed for all MM-Fit repetitions. The pose
-is from a single frontal camera. The team validation set will be small, about one hour from five
-subjects who are also the developers. Hardware reliability across kits is still uneven. The system
+is from a single frontal camera. The gating benchmark measures frames on stored pose, not
+processor time, and its frame buffer is not yet in the live application. Our own sensor is
+covered by a pilot with one person who is also a developer. Hardware reliability across kits is still uneven. The system
 covers four exercises with hand-written rules.
 
 **Ethics and privacy.** Gating reduces the time the camera is on. Team video stays on each owner's
@@ -579,10 +804,14 @@ that turns three public datasets into about 600,000 labelled windows, a gate mod
 variants, a pose and rules pipeline, firmware, and an evaluation harness that regenerates every
 table. On unseen subjects the learned gate reaches macro-F1 0.83 to 0.87 against 0.67 for an energy
 threshold, and the deployable version runs in 13.4 ms on the microcontroller. Pose-based counting
-is accurate for three of four exercises. The first gating test reproduced always-on feedback with
-fewer frames for one gate and not for the other. The main limitations are that models did not
-transfer between sensor placements and that rule thresholds did not transfer between pose sources;
-both point at the team recordings as the decisive remaining measurement. The contribution is an
+is accurate for three of four exercises. On whole workouts and unseen subjects, the gated system
+with a four-second frame buffer reproduced 98.8% of always-on's repetitions with the same
+feedback on 98.3% of them while processing 64% of the frames, and without the buffer it lost 6%
+of the repetitions. Six of eleven form rules work on subjects held out of their calibration. The
+main limitations are that models did not transfer between sensor placements, that rule
+thresholds did not transfer between pose sources, that the frame buffer is evaluated in replay
+and not yet in the live application, and that our own sensor has only a one-person pilot behind
+it. The contribution is an
 open, reproducible reference design for sensor-gated form feedback: hardware, firmware, data
 pipeline, models and evaluation.
 
@@ -607,6 +836,17 @@ fault codes by a local language model, and clinical range-of-motion targets for 
   bench-testing sessions; review and editing of the outline and report draft.
 - **Rochelle Reyes:** project scoping and the pitch presentation; took part in the wearable build
   and bench-testing sessions; review of the outline and of the pose and form-feedback sections.
+
+### Author biographies
+
+[TODO: one paragraph per co-author, written by that person (program, background, role in the
+project, interests). Required for the final report.]
+
+- **Robert Ashe.** [TODO]
+- **Christian Byars.** [TODO]
+- **Ruby Rios Ramirez.** [TODO]
+- **Bryce Hall.** [TODO]
+- **Rochelle Reyes.** [TODO]
 
 ## 11. References
 

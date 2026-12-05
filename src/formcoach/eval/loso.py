@@ -62,6 +62,17 @@ def group_kfold_splits(
     return out
 
 
+def subject_folds(subjects: list[str], folds: int, seed: int = SEED) -> list[list[str]]:
+    """Deal ``subjects`` (sorted, then a seeded shuffle) into ``folds`` groups of held-out
+    subjects; every subject is in exactly one group and empty groups are left out."""
+    groups = np.asarray(sorted(subjects))
+    return [
+        sorted(groups[test].tolist())
+        for _, test, _ in group_kfold_splits(groups, folds, seed)
+        if len(test)
+    ]
+
+
 def check_units(w: pd.DataFrame) -> None:
     """Refuse to train on a mix of SI and normalised windows (ADR-0014)."""
     units = set(w["units"].unique())
