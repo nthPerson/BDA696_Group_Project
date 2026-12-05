@@ -13,6 +13,9 @@ The report is named after the rules file it grades (:func:`default_out`), so gra
 calibrated file (``--rules rules.mmfit-pose3d.yaml``) writes ``rules_validation_mmfit-pose3d.md``
 beside the design-default ``rules_validation.md`` instead of over it; ``--out`` overrides the
 name. The figure follows the report's name (``figures/<report stem>_metrics.png``).
+
+``formcoach eval rules-heldout`` (:func:`evaluate_heldout`) is the honest test of that
+calibration: thresholds are set on some subjects and judged on the others, rule by rule.
 """
 
 from __future__ import annotations
@@ -34,6 +37,26 @@ from formcoach.rules.engine import RuleEngine
 
 DEFAULT_OUT = report.REPORTS_DIR / "rules_validation.md"
 PACKAGED_RULES = "rules.yaml"  # the design-default file in src/formcoach/rules/
+DEFAULT_HELDOUT_OUT = report.REPORTS_DIR / "rules_heldout.md"
+# a rule "works" in the held-out report when it leaves at least this share of unmodified reps
+# alone and catches at least this share of the reps given its synthetic fault
+WORKS_PASS, WORKS_DETECT = 0.90, 0.90
+METRIC_KEYS = (
+    "duration_s",
+    "elbow_min",
+    "elbow_max",
+    "upper_arm_trunk_drift",
+    "elbow_drift_max",
+    "trunk_incl_max",
+    "abd_peak",
+    "elbow_at_abd_peak",
+    "knee_min",
+    "trunk_incl_at_bottom",
+    "knee_track_at_bottom",
+    "elbow_top_asymmetry",
+    "hip_knee_height_at_bottom",
+    "elbow_asymmetry",
+)
 PRIMARY = {"curl": "elbow", "press": "elbow", "raise": "shoulder_abd", "squat": "knee"}
 MMFIT_CONTEXT = frozenset({"two_arm", "frontal_view"})  # MM-Fit: both arms, frontal camera
 # perturbation name -> (exercise, expected code, function(angles, duration) -> (angles, duration))
@@ -149,9 +172,18 @@ def collect_reps(
     raw_root: Path, engine: RuleEngine, workouts: list[str] | None = None
 ) -> tuple[list[RepMetrics], pd.DataFrame]:
     """All correct-form reps from MM-Fit sets of the four exercises + per-set segmentation table."""
+    reps, seg, _ = collect_reps_by_subject(raw_root, engine, workouts)
+    return reps, seg
+
+
+def collect_reps_by_subject(
+    raw_root: Path, engine: RuleEngine, workouts: list[str] | None = None
+) -> tuple[list[RepMetrics], pd.DataFrame, list[str]]:
+    """:func:`collect_reps` plus, as a third value, the MM-Fit subject id of every rep."""
     from formcoach.pose.skeletons import H36M17
 
     reps: list[RepMetrics] = []
+    subjects: list[str] = []
     rows = []
     for w in workouts or mmfit.list_workouts(raw_root):
         try:
@@ -177,7 +209,26 @@ def collect_reps(
                 }
             )
             reps.extend(found)
-    return reps, pd.DataFrame(rows)
+            subjects.extend([str(s.subject)] * len(found))
+    return reps, pd.DataFrame(rows), subjects
+
+
+def metric_percentiles(reps: list[RepMetrics]) -> dict[tuple[str, str], tuple[float, float, float]]:
+    """``{(exercise, metric): (5th, 50th, 95th percentile)}`` over ``reps``, for every metric
+    in :data:`METRIC_KEYS` that has at least one finite value for that exercise."""
+    by_ex: dict[str, list[RepMetrics]] = {}
+    for r in reps:
+        by_ex.setdefault(r.exercise, []).append(r)
+    pct: dict[tuple[str, str], tuple[float, float, float]] = {}
+    for ex, g in by_ex.items():
+        for k in METRIC_KEYS:
+            v = np.array([r.metrics[k] for r in g], dtype=float)
+            v = v[np.isfinite(v)]
+            if len(v) == 0:
+                continue
+            p5, p50, p95 = np.percentile(v, [5, 50, 95])
+            pct[(ex, k)] = (float(p5), float(p50), float(p95))
+    return pct
 
 
 def evaluate(
@@ -266,35 +317,20 @@ def evaluate(
         )
     pert_table = pd.DataFrame(pert_rows)
     # metric distributions (for calibration)
-    dist_rows = []
-    keys = (
-        "duration_s",
-        "elbow_min",
-        "elbow_max",
-        "upper_arm_trunk_drift",
-        "elbow_drift_max",
-        "trunk_incl_max",
-        "abd_peak",
-        "elbow_at_abd_peak",
-        "knee_min",
-        "trunk_incl_at_bottom",
-        "knee_track_at_bottom",
-        "elbow_top_asymmetry",
-        "hip_knee_height_at_bottom",
-        "elbow_asymmetry",
-    )
-    pct: dict[tuple[str, str], tuple[float, float, float]] = {}
-    for ex, g in by_ex.items():
-        for k in keys:
-            v = np.array([r.metrics[k] for r in g], dtype=float)
-            v = v[np.isfinite(v)]
-            if len(v) == 0:
-                continue
-            p5, p50, p95 = np.percentile(v, [5, 50, 95])
-            pct[(ex, k)] = (float(p5), float(p50), float(p95))
-            dist_rows.append(
-                {"exercise": ex, "metric": k, "n": len(v), "p5": p5, "median": p50, "p95": p95}
-            )
+    pct = metric_percentiles(reps)
+    dist_rows = [
+        {
+            "exercise": ex,
+            "metric": k,
+            "n": int(np.isfinite([r.metrics[k] for r in by_ex[ex]]).sum()),
+            "p5": pct[(ex, k)][0],
+            "median": pct[(ex, k)][1],
+            "p95": pct[(ex, k)][2],
+        }
+        for ex in by_ex
+        for k in METRIC_KEYS
+        if (ex, k) in pct
+    ]
     dist_table = pd.DataFrame(dist_rows)
     fig = out.parent / "figures" / f"{out.stem}_metrics.png"
     _fig_metrics(by_ex, fig)
@@ -345,16 +381,12 @@ def evaluate(
     return result
 
 
-def write_calibrated(engine: RuleEngine, pct: dict, path: Path) -> Path:
-    """rules.yaml copy with each threshold at the 5th/95th percentile of correct-form reps:
-    ``gt`` rules take the 95th percentile, ``lt`` rules the 5th (docs/02 §7 procedure)."""
+def calibrated_doc(engine: RuleEngine, pct: dict) -> dict:
+    """``engine``'s rules document with each threshold moved to the 5th/95th percentile in
+    ``pct`` (:func:`metric_percentiles`): ``gt`` conditions take the 95th percentile, ``lt``
+    conditions the 5th (docs/02 §7 procedure). A condition whose metric is not in ``pct``
+    keeps its threshold."""
     doc = copy.deepcopy(engine.to_doc())
-    doc["pose_source"] = "mmfit-pose3d"
-    doc["calibrated_from"] = {
-        "pose_source": "mmfit-pose3d",
-        "method": "5th/95th percentile of MM-Fit reps",
-        "command": "formcoach eval rules --calibrate-out",
-    }
     for ex, spec in doc["exercises"].items():
         for rule in spec["rules"]:
             for cond in rule["when"]:
@@ -366,9 +398,191 @@ def write_calibrated(engine: RuleEngine, pct: dict, path: Path) -> Path:
                     cond["threshold"] = round(p95, 3)
                 elif cond["op"] in ("lt", "le"):
                     cond["threshold"] = round(p5, 3)
+    return doc
+
+
+def write_calibrated(engine: RuleEngine, pct: dict, path: Path) -> Path:
+    """rules.yaml copy with each threshold at the 5th/95th percentile of correct-form reps
+    (:func:`calibrated_doc`)."""
+    doc = calibrated_doc(engine, pct)
+    doc["pose_source"] = "mmfit-pose3d"
+    doc["calibrated_from"] = {
+        "pose_source": "mmfit-pose3d",
+        "method": "5th/95th percentile of MM-Fit reps",
+        "command": "formcoach eval rules --calibrate-out",
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return path
+
+
+def _codes(engine: RuleEngine, rep: RepMetrics) -> set[str]:
+    return {f.code for f in engine.evaluate(rep, context=MMFIT_CONTEXT)}
+
+
+def _perturbed(name: str, rep: RepMetrics) -> RepMetrics:
+    a2, d2 = _perturb(name, rep.angles, rep.duration_s)
+    return RepMetrics(rep.exercise, 0, 0, d2, d2, "pose", a2, metrics_from_angles(a2, d2))
+
+
+def evaluate_heldout(
+    raw_root: Path | None = None,
+    out: Path = DEFAULT_HELDOUT_OUT,
+    *,
+    rules_path: Path | None = None,
+    folds: int = 5,
+    workouts: list[str] | None = None,
+    seed: int = report.SEED,
+) -> dict:
+    """Calibrate the rule thresholds on some MM-Fit subjects and judge them on the others.
+
+    The subjects are dealt into ``folds`` groups (:func:`formcoach.eval.loso.subject_folds`,
+    the groups of ``eval gating-heldout``). For each group the thresholds of ``rules_path``
+    (default: the packaged ``rules.yaml``) are moved to the 5th/95th percentile of the *other*
+    subjects' reps, and the group's own reps are judged with them: unmodified (a flagged rep
+    is a false alarm, since MM-Fit reps are taken as correct form) and with each synthetic
+    fault applied (a flagged rep is a detection). Counts are pooled over the groups, so every
+    rep is judged exactly once by thresholds that never saw its subject. The same reps are
+    also judged with the uncalibrated thresholds and with thresholds calibrated on all
+    subjects (in-sample), for comparison.
+
+    Writes ``out`` and returns ``{"rules": DataFrame, "faults": DataFrame, "folds": [...]}``.
+
+    Raises:
+        ValueError: fewer than two subjects have reps (nothing to hold out).
+    """
+    from formcoach.eval import loso
+
+    raw_root = raw_root or mmfit.DEFAULT_ROOT
+    design = RuleEngine.from_yaml(rules_path)
+    reps, seg, subjects = collect_reps_by_subject(raw_root, design, workouts)
+    names = sorted(set(subjects))
+    if len(names) < 2:
+        raise ValueError(f"held-out calibration needs at least two subjects, found {names}")
+    subj = np.asarray(subjects)
+    held_groups = loso.subject_folds(names, min(folds, len(names)), seed)
+    insample = RuleEngine(calibrated_doc(design, metric_percentiles(reps)))
+
+    # per rep: the codes each threshold set raises, unmodified and with each fault
+    kinds = ("design", "insample", "heldout")
+    plain: dict[str, list[set[str]]] = {k: [set()] * len(reps) for k in kinds}
+    faulty: dict[str, dict[str, list[set[str] | None]]] = {
+        k: {name: [None] * len(reps) for name in PERTURBATIONS} for k in kinds
+    }
+    fold_of = np.zeros(len(reps), dtype=int)
+    thresholds: dict[tuple[str, str], list[float]] = {}
+    fold_rows = []
+    for k, held in enumerate(held_groups):
+        test = np.isin(subj, held)
+        fold_of[test] = k
+        cal = RuleEngine(
+            calibrated_doc(
+                design, metric_percentiles([r for r, m in zip(reps, test, strict=True) if not m])
+            )
+        )
+        for ex in PRIMARY:
+            for rule in cal.rules_for(ex):
+                thresholds.setdefault((ex, rule.code), []).append(rule.when[0].threshold)
+        engines = {"design": design, "insample": insample, "heldout": cal}
+        for i in np.flatnonzero(test):
+            for kind, eng in engines.items():
+                plain[kind][i] = _codes(eng, reps[i])
+            for name, (ex, _code) in PERTURBATIONS.items():
+                if reps[i].exercise != ex:
+                    continue
+                bad = _perturbed(name, reps[i])
+                for kind, eng in engines.items():
+                    faulty[kind][name][i] = _codes(eng, bad)
+        fold_rows.append({"fold": k, "held_out": ", ".join(held), "reps": int(test.sum())})
+
+    ex_of = np.asarray([r.exercise for r in reps])
+    rule_rows = []
+    for ex in PRIMARY:
+        idx = np.flatnonzero(ex_of == ex)
+        for rule in design.rules_for(ex):
+            row = {"exercise": ex, "rule": rule.code, "reps": len(idx)}
+            for kind in kinds:
+                hit = np.array([rule.code in plain[kind][i] for i in idx], dtype=bool)
+                row[f"pass_{kind}"] = float(1 - hit.mean()) if len(idx) else float("nan")
+                if kind == "heldout" and len(idx):
+                    per_fold = [
+                        1 - hit[fold_of[idx] == k].mean()
+                        for k in range(len(held_groups))
+                        if (fold_of[idx] == k).any()
+                    ]
+                    row["pass_heldout_worst_fold"] = float(min(per_fold))
+            thr = thresholds.get((ex, rule.code), [])
+            first = rule.when[0]
+            row["first_condition"] = f"{first.metric} {first.op} {first.threshold:g}"
+            row["calibrated_min"] = float(min(thr)) if thr else float("nan")
+            row["calibrated_max"] = float(max(thr)) if thr else float("nan")
+            rule_rows.append(row)
+    rules_table = pd.DataFrame(rule_rows)
+
+    fault_rows = []
+    for name, (ex, code) in PERTURBATIONS.items():
+        idx = np.flatnonzero(ex_of == ex)
+        row = {"exercise": ex, "fault": name, "rule": code, "reps": len(idx)}
+        for kind in kinds:
+            det = np.array([code in (faulty[kind][name][i] or set()) for i in idx], dtype=bool)
+            row[f"detect_{kind}"] = float(det.mean()) if len(idx) else float("nan")
+        match = rules_table[(rules_table["exercise"] == ex) & (rules_table["rule"] == code)]
+        for kind in kinds:
+            row[f"pass_{kind}"] = float(match[f"pass_{kind}"].iloc[0]) if len(match) else np.nan
+            row[f"works_{kind}"] = bool(
+                row[f"pass_{kind}"] >= WORKS_PASS and row[f"detect_{kind}"] >= WORKS_DETECT
+            )
+        fault_rows.append(row)
+    faults_table = pd.DataFrame(fault_rows)
+    cols = ["exercise", "fault", "rule", "reps"]
+    for kind in kinds:
+        cols += [f"pass_{kind}", f"detect_{kind}", f"works_{kind}"]
+    faults_table = faults_table[cols]
+
+    works = {kind: int(faults_table[f"works_{kind}"].sum()) for kind in kinds}
+    parts = [
+        report.header(
+            "Form rules: thresholds calibrated on some subjects, judged on the others",
+            "formcoach eval rules-heldout",
+            seed=seed,
+            extra={
+                "rules": report.repo_relative(rules_path) if rules_path else "packaged rules.yaml",
+                "pose source": "mmfit-pose3d (Human3.6M 17 joints, lifted from video)",
+                "reps": f"{len(reps)} from {len(seg)} sets, {len(names)} subjects",
+                "folds": "; ".join(f"{r['held_out']} ({r['reps']} reps)" for r in fold_rows),
+                "calibration": "each threshold at the 5th (`lt`) or 95th (`gt`) percentile of "
+                "the calibration subjects' reps",
+                "what a pass means": "MM-Fit has no form labels. Its reps are *taken* as "
+                "correct form, so a flagged unmodified rep counts as a false alarm; some of "
+                "those reps may really be poor form",
+                "what a detection means": "the fault is synthetic (the rep's angle series is "
+                "altered), so a detection shows the rule responds to that change, not that "
+                "it catches faults as people actually make them",
+                "works": f"pass >= {WORKS_PASS:.2f} on unmodified reps and detection >= "
+                f"{WORKS_DETECT:.2f} with the fault: {works['design']} of {len(faults_table)} "
+                f"with design thresholds, {works['heldout']} of {len(faults_table)} "
+                f"calibrated and held out ({works['insample']} in-sample)",
+            },
+        ),
+        "## Synthetic faults: false alarms and detection per rule",
+        "",
+        "`design`: the thresholds as written. `insample`: calibrated on all subjects and "
+        "judged on the same reps. `heldout`: calibrated without the judged subject.",
+        "",
+        report.md_table(faults_table, floatfmt=".3f"),
+        "",
+        "## Every rule: share of unmodified reps not flagged",
+        "",
+        "`calibrated_min`/`calibrated_max`: the range of the rule's first threshold over the "
+        "folds (a wide range means the threshold depends on who was calibrated on).",
+        "",
+        report.md_table(rules_table, floatfmt=".3f"),
+        "",
+    ]
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(parts), encoding="utf-8")
+    return {"rules": rules_table, "faults": faults_table, "folds": fold_rows, "works": works}
 
 
 def _fig_metrics(by_ex: dict[str, list[RepMetrics]], path: Path) -> None:

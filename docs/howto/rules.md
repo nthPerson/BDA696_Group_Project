@@ -87,6 +87,11 @@ runs on the synthetic MM-Fit fixture (curl + squat sets).
 
 ## 5. Could not verify / open questions
 
+- **2026-12-04:** thresholds are now also judged on held-out subjects (`formcoach eval
+  rules-heldout`, 6 of 11 rules work) and the gating benchmark runs on whole workouts with
+  held-out subjects (`formcoach eval gating-heldout`): see `docs/howto/gating.md`. The fixture
+  result above for the `laptop` gate is not valid (the fixture is at 103 Hz, ADR-0041).
+
 - No MediaPipe run yet: pass rates and percentiles are for MM-Fit's lifted 3-D pose. Rochelle
   should rerun `eval rules` on MediaPipe world landmarks from one MM-Fit video and compare.
 - Press segmentation is the weakest (540 of 598 reps, 5 % of sets exact): the press has a

@@ -695,6 +695,168 @@ a fault.
 Consequences: observed on one board (K5); other kits are expected to match (same XIAO model and
 charger) and the runbook asks for the check on each.
 
+## ADR-0040 · Go/no-go on the vision path: go; the PocketTrainer fallback is not built · 2026-12-04 · accepted
+
+Context: `docs/05-roadmap.md` set a go/no-go for about Nov 3: "if rep segmentation agreement or
+rule validity is unacceptable, switch to the fallback in `docs/02-system-design.md` §9". No
+decision was ever written down; the work simply continued on the vision path (first-draft
+report, live demo with a real kit on 2026-11-18, the Bench). Robert asked on 2026-12-04 for the
+decision to be recorded.
+
+Decision: **go**. The vision path is the project's deliverable and the fallback is not built.
+The two criteria, with the evidence as of this date:
+
+- *Rep segmentation agreement:* acceptable for three of four exercises. Pose counting on MM-Fit
+  is within 0.25 repetitions per set for curl, raise and squat (92 to 98 % of sets exact) and
+  0.97 for press (5 % exact), `reports/rules_validation.md`.
+- *Rule validity:* partial, and reported as such. On MM-Fit 3-D pose 1 of 11 tested rules works
+  with the design thresholds and 6 of 11 after calibration when judged on held-out subjects
+  (`reports/rules_heldout.md`, ADR-0042). On the webcam only the curl has thresholds, tuned on
+  one person (ADR-0033). Rules are transparent and adjustable, so this is a limitation of the
+  thresholds, not a reason to drop the camera.
+
+Alternatives: (a) switch to PocketTrainer: rejected. It answers a different question (on-device
+exercise recognition) and would discard the project's hypothesis, which is about gating vision;
+by this date there are also five days left. (b) Leave it unrecorded: rejected, the roadmap
+names it as a decision.
+
+Consequences: the report states rule validity as partial and gives the held-out numbers; the
+press counter's weakness is a stated limitation; the remaining effort goes into testing the main
+claim (gated vs always-on, ADR-0041) and the pilot recordings, as the instructor's feedback on
+the first draft asked. §9 of the design doc stays as a description of an alternative, unbuilt.
+
+## ADR-0041 · The main claim is tested on whole MM-Fit workouts with held-out subjects (`eval gating-heldout`); a frame buffer is evaluated in replay · 2026-12-04 · accepted
+
+Context: the first draft tested "gated vision gives the same per-rep feedback as always-on
+vision at a fraction of the frames" on one 30 s clip (`reports/gating.md`). The instructor's
+feedback (2026-12-01) asked for longer recordings with exercise, rest and transitions, the
+deployed CNN gate, and frames processed, missed reps and feedback agreement. Two problems
+turned up while building that: (1) the gate models are trained on MM-Fit subjects (the flashed
+CNN on RecoFit + MM-Fit), so gating MM-Fit with them is a seen-subject result (rule 8);
+(2) the committed clip's `imu.parquet` is at about 103 Hz, not 50 Hz, and the replay does not
+resample, so the model gates were given windows of about 1 s on it: the first draft's "laptop
+model lost one repetition" row is not a valid result.
+
+Decision:
+
+- `formcoach data make-sessions` cuts each MM-Fit workout into exercise blocks (the consecutive
+  sets of one exercise, the rest between them, half the gap to the neighbouring sets), resampled
+  to 50 Hz, under `data/processed/mmfit/sessions/` (81 blocks, 5.1 h, 28.3 % of frames in sets).
+- `formcoach eval gating-heldout` deals the ten subjects into five groups (`loso.subject_folds`,
+  seed 20260924), trains a forest and an int8 CNN per group on RecoFit + the other MM-Fit
+  subjects with the `train gate` recipes (CNN 10 epochs), and replays each block of the held-out
+  subjects through the demo's pipeline once per gate. The comparison with always-on is rep by
+  rep (overlap of at least half the shorter rep). Reference rows: always-on, an ideal gate from
+  the set labels (`ScheduleGate`), the energy threshold, and the flashed model as seen-subject
+  context. The int8 CNN runs on the laptop as the firmware runs it (`CnnGate`: same
+  standardisation, the firmware's `lroundf` quantisation, active = top class is not idle).
+- Operating points: every window gate is also run at open after 1 or 2 windows, close after 6
+  or 20 s, and a frame buffer ("pre-roll") of 0, 2 or 4 s. The report lists all twelve per gate.
+  The quoted operating point is chosen per fold on the other folds' subjects (fewest frames
+  with at least 98 % of always-on's reps kept) and scored on the fold's own subjects
+  (`select_points`). The 98 % is a choice made after the table of settings had been seen, so
+  the report also gives the same procedure at 95, 97 and 99 % (`selection_sensitivity`).
+- The first-draft clip result is withdrawn in the paper. The fixture itself is left as it is
+  (golden outputs and the paper's fusion example depend on it); see Consequences.
+
+Result (`reports/gating_heldout.md`): held-out int8 CNN at the firmware's constants: 54.6 % of
+frames, 93.6 % of always-on's reps (151 missed, 88 of them the first rep of a set), count MAE
+0.91 against 0.42 for always-on. With the setting chosen without the test subjects (firmware
+constants plus a 4 s buffer, in every fold): 63.5 % of frames, 98.8 % of reps (28 missed),
+same fault codes on 98.3 % of matched reps, count MAE 0.46, 224 reps counted outside labelled
+sets against 430 for always-on. At a 95 or 97 % target: about 59.5 % of frames, 97.3 % of reps;
+at 99 %: 71.6 % of frames, 99.1 % of reps. Even the ideal gate loses 3.8 % without a buffer.
+
+Alternatives: (a) report the flashed model on MM-Fit as the headline: rejected, seen subjects.
+(b) Leave-one-subject-out (ten folds): twice the training for subjects with one workout each;
+five groups of two match the rules evaluation. (c) Pick the best operating point from the full
+table: rejected, that is selection on the test subjects. (d) Run MediaPipe on MM-Fit video to
+measure CPU: the 40.8 GB video is not downloaded and there is no time; CPU per frame is
+measured live instead (`eval pose-cost`, ADR-0043).
+
+Consequences:
+
+- The hypothesis as worded ("the same feedback") is not met exactly; the paper states the
+  measured version. The frame buffer exists only in the replay. Whether to build it into the
+  live session (`app/session.py`) is Robert's call: it changes the live path days before the
+  demo, and it delays the first rep's feedback by the time the buffered frames take to process.
+- **Known issue, not fixed here:** `io/replay.py` does not resample, and the committed fixture
+  `data/fixtures/replay/mmfit_w00_curls` is at 103 Hz. `formcoach demo --source replay` with a
+  model gate therefore sees half-length windows on the fixture. Fixing it (resample the fixture
+  or the replay) changes pinned test outputs and `reports/gating.md`; do it as its own PR.
+- Memory: a held-out forest is about 2.5 GB once loaded. Loading one per replay worker took
+  Robert's WSL down on 2026-12-04; the forest's window decisions are now computed once per fold
+  in the parent (`forest_decisions`) and looked up by the workers. The full run with 8 workers
+  peaks near 11 GB.
+- The fold models (`models/gating_folds/`, 3.1 GB) and the sessions are derived, gitignored
+  and rebuilt by the commands.
+
+## ADR-0042 · Calibrated rule thresholds are judged on held-out subjects (`eval rules-heldout`) · 2026-12-04 · accepted
+
+Context: `eval rules --calibrate-out` places each threshold at the 5th/95th percentile of all
+MM-Fit reps, and the first draft planned to report pass and detection rates for that file on
+the same reps. The instructor's feedback (2026-12-01): the subjects used to set thresholds must
+be separate from the subjects used to evaluate them; give per-rule results; say that MM-Fit
+reps are *treated* as correct form and that synthetic faults are limited evidence.
+
+Decision: a new command, `formcoach eval rules-heldout` → `reports/rules_heldout.md`. The ten
+MM-Fit subjects are split into five groups (`loso.subject_folds`, seed 20260924, the same
+groups as the gating benchmark); each group's reps are judged with thresholds calibrated on the
+other eight subjects; results are pooled. The report gives, per rule, pass and detection rates
+for three threshold sets (design, calibrated on the same subjects, calibrated held out), the
+worst fold's pass rate and the range of each calibrated threshold over the folds. A rule
+"works" at pass ≥ 0.90 and detection ≥ 0.90; the two cut-offs are a reporting convention
+(round numbers, not tuned to the results).
+
+Result: works held out 6 of 11 (same subjects 7, design 1). Held-out evaluation removes
+`PRESS_NO_LOCKOUT` (detection 0.904 → 0.859). Pass rates fall from 0.90–0.95 by construction to
+0.82–0.94; the worst fold is as low as 0.33 (`RAISE_BENT_ELBOW`, `RAISE_TOO_FAST`).
+
+Alternatives: leave-one-subject-out (ten folds): rejected for now, most subjects have a single
+workout and a fold would then hold as few as about 90 reps; five groups of two keep every fold
+above 180 reps and match the gating folds. Calibrating on a fixed half and testing on the other
+half: rejected, the result would depend on one arbitrary split of ten people.
+
+Consequences: `rules.mmfit-pose3d.yaml` (calibrated on all subjects) remains the file the
+replay demo and the gating benchmark use; its own numbers are the "same subjects" column, and
+the paper's headline is the held-out column. The limits are stated in the report's header.
+
+## ADR-0043 · Evaluations on the team's takes: camera-derived labels, cue latency from the take, pose cost measured live · 2026-12-04 · accepted (not yet run on real takes)
+
+Context: `eval latency` and `eval transfer` were stubs, and the five-person recording campaign
+(`docs/recording-protocol.md`) will not happen before the report: one person (Robert) records a
+short pilot (`docs/howto/pilot-recording.md`). The instructor also asked for CPU and latency
+alongside frames processed.
+
+Decision:
+
+- `eval latency` reads the per-rep cue delays the Bench already stores in each take's
+  `meta.json` (`latency`), and reports median, p90, max and the share under the 500 ms target
+  per take and pooled → `reports/latency.md`. It names the operating system the take was
+  recorded on and never the host name, which the take also stores.
+- `eval transfer` has no hand-made labels to score against, so the label comes from the camera:
+  a sample is active inside the reps that always-on vision counted on the take's stored pose
+  (reps closer than 3 s are one set), idle more than 3 s from any rep, unlabelled in between;
+  an `idle` take is idle throughout. It scores the energy, forest and CNN gates window by window
+  and, with the open/close delays, sample by sample next to the wearable's own gate bit; it also
+  reports how often the laptop copy of the CNN and the wearable's bit agree → `reports/transfer.md`.
+- `eval gating` gains `reps_same`, `reps_missed`, `reps_extra`, `feedback_same` (reps paired by
+  time overlap with the always-on run, per arm), because "identical events" fails a whole take
+  on one missed rep.
+- `eval pose-cost` measures, on the laptop with its webcam, the camera alone and then MediaPipe
+  on every frame (frames per second, ms per detection, process CPU) → `reports/pose_cost.md`.
+  CPU saved by a gate is then derived as `idle + f × (pose − idle)` with `f` from the gating
+  reports. Replays cannot measure this: they read stored pose.
+
+Alternatives: hand-labelling set boundaries in the takes: more trustworthy but needs a person
+and a tool; rejected for the time left, and the report says the labels are the camera's.
+Measuring CPU inside the Bench while recording: rejected, the Bench runs pose on every frame
+while recording (so takes can be re-gated), which is not the gated configuration.
+
+Consequences: transfer numbers are agreement between wrist and camera, not accuracy against
+ground truth, and one subject who is also a developer; the report header says so. All four
+commands are tested on synthetic takes only until the pilot is recorded.
+
 ## ADR-0044 · `eval rules` names its report after the rules file it grades · 2026-12-04 · accepted
 
 Numbered after ADR-0040 to 0043 in PR #28 (held-out evaluations), which was open at the same time.

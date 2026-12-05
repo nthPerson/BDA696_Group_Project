@@ -75,7 +75,9 @@ Serial ports on Windows are `COM3`, `COM5`, ... (Device Manager → Ports). On L
 `uv sync --extra vision` (webcam + pose), `--extra device` (BLE/serial), `--extra train`
 (Keras/PyTorch, CPU wheels; `--extra train-gpu` adds the CUDA libraries on Linux), `--extra app`
 (dashboard), `--extra bench` (the Bench's web server). Evaluation commands: `eval loso`,
-`eval repcount`, `eval rules`, `eval gating`, `eval device` (see `docs/howto/`).
+`eval repcount`, `eval rules`, `eval rules-heldout`, `eval gating`, `eval gating-heldout`
+(the main-claim benchmark, `docs/howto/gating.md`), `eval device`, and on the team's own takes
+`eval latency`, `eval transfer`, `eval pose-cost` (`docs/howto/pilot-recording.md`).
 
 ## Repository map
 
