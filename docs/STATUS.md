@@ -51,6 +51,8 @@ rules are done; the Bench on a real kit and the recordings are the pilot, still 
   Dropped items (pose-model ablation, CNN on the exercise task, Optuna, the extra EDA figures)
   are now stated as not done.
 - `make lint test`: ruff clean, 592 Python tests and 109 JS tests pass; the replay demo runs.
+- All of the above is **PR #28** (`feat/eval-gating-heldout`), reviewed with the project's
+  reviewer agent before opening; its findings are fixed in the PR.
 
 ### Found
 - **The committed 30 s fixture is at 103 Hz, not 50 Hz, and the replay does not resample**, so

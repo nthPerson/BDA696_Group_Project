@@ -1,6 +1,6 @@
 # How to: the pilot recording and the demo video (one person, one kit, about an hour)
 
-**Owner:** Robert Ashe · **Built by:** Claude Code with Robert, 2026-12-04
+**Owner:** Robert Ashe · **Built by:** Claude Code with Robert, 2026-12-04 · **PR:** #28
 **State:** written from the Bench's code and tests; **not yet run on hardware**. The Bench has
 only run with its synthetic source so far, so step 2 below is its first real run. If a step
 does not behave as written, note what happened and go on: a take that shows a problem is a

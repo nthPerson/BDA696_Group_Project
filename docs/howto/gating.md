@@ -1,6 +1,6 @@
 # How to: test the main claim (gated vs always-on vision) on whole workouts, with held-out subjects
 
-**Owner:** Christian Byars (gating benchmark) · Rochelle Reyes (rules) · **Built by:** Claude Code with Robert on 2026-12-04 · **PR:** see `docs/STATUS.md`, 2026-12-04
+**Owner:** Christian Byars (gating benchmark) · Rochelle Reyes (rules) · **Built by:** Claude Code with Robert on 2026-12-04 · **PR:** #28
 **Checkpoint:** 6 (`docs/00-START-HERE.md`) · **State:** works on real data (MM-Fit, all 21 workouts); our own sensor needs the pilot takes (`docs/howto/pilot-recording.md`)
 
 ## 1. Run it (verified 2026-12-04 on Linux/WSL2)
