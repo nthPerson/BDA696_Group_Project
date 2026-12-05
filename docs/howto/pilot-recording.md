@@ -6,6 +6,10 @@ only run with its synthetic source so far, so step 2 below is its first real run
 does not behave as written, note what happened and go on: a take that shows a problem is a
 result.
 
+**To do the recording, follow `docs/pilot-day.md`**: the same steps as one tick-box runbook,
+with the Bench hardware checklist, the firmware step, the photos for the slides and the demo
+rehearsal written out. This page explains what each recording is for and how the tables are made.
+
 This replaces the five-person recording campaign in `docs/recording-protocol.md` for the
 final report: one teammate, one working kit, about 25 minutes of recordings. It produces the
 measurements the paper still lists as not yet measured, and the video the presentation falls
@@ -116,7 +120,10 @@ still use the design thresholds and will probably flag clean reps too; record th
 
 ## 5. The demo video (the fallback if the live demo fails)
 
-Record it during the **curl** block take of §3, so it costs no extra time. Two recordings at once:
+Record it as its own short run after the takes, following the 2:30 demo script
+(`docs/slides/outline.md` §6; the steps and the script are in `docs/pilot-day.md` Part 7), so
+that the narrator can talk over it with the same words and timing, and the block takes stay
+clean. It is also the rehearsal at which the demo's fault is chosen. Two recordings at once:
 
 1. **Screen recording of the coach page (this is the one the presentation needs).**
    Click the coach page window, then press **Win + Alt + R** (Xbox Game Bar: it records the
@@ -127,16 +134,16 @@ Record it during the **curl** block take of §3, so it costs no extra time. Two 
 2. **Optional: a phone on a tripod or shelf** filming you from the side with the laptop screen
    in view, so the audience sees the wrist unit and the screen together.
 
-What should be in the 60 to 90 seconds you will show:
+What should be in it:
 
 - you standing still, the coach page saying the gate is closed;
-- the gate opening as the first set starts and the counts rising for both arms;
-- at least one cue (do two or three reps of set 2 with a clear swing so a cue appears);
+- the gate opening as the five clean curls start and the counts rising for both arms;
+- the cue for the chosen fault on two or three faulty reps;
 - the gate closing after you put the dumbbells down.
 
 Afterwards:
 
-- Trim it to that stretch with the Windows Photos or Clipchamp trimmer. Keep the original.
+- Trim it to the 2:30 with the Windows Photos or Clipchamp trimmer. Keep the original.
 - **Do not put it in the repository** (`*.mp4` is gitignored, and no video of a teammate is
   pushed anywhere). Keep it on the presentation laptop and on a USB stick. You are the person
   in it, so showing it in class is your decision.
