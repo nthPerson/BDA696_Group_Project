@@ -196,6 +196,7 @@ def _bench(tmp_path, **kw):
     pytest.importorskip("starlette")
     from formcoach.bench import runner
 
+    tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "v.mp4").write_bytes(b"")  # the builder checks the file exists
     return runner.build(
         camera=None, video=tmp_path / "v.mp4", fake=False, exercise="curl",
@@ -214,6 +215,40 @@ def test_bench_cleanup_closes_the_detector(tmp_path, monkeypatch, made):
     assert made[0].timeouts == [runner.JOIN_S]  # a stuck frame cannot stall shutdown for ever
 
 
+def test_bench_builds_the_frame_buffers_detector_only_when_the_buffer_goes_on(
+    tmp_path, monkeypatch, made
+):
+    monkeypatch.setattr(landmarker, "open_video", lambda _p: _frames())
+    from formcoach.app.session import PREROLL_KEY
+    from formcoach.bench import runner
+
+    # off: one MediaPipe graph, as before the buffer existed
+    bench = _bench(tmp_path / "off")
+    second = bench.session.detect_preroll
+    assert len(made) == 1 and bench.session.detect is made[0] and second is not None
+    bench.session.set_param(PREROLL_KEY, 4.0)  # the slider: the second graph is built now
+    assert len(made) == 2
+    bench.session.set_param(PREROLL_KEY, 2.0)
+    assert second(None, 1) == made[1](None, 1) and len(made) == 2  # one graph, reused
+    bench.cleanup()
+    assert [d.closed for d in made] == [1, 1]
+    assert [d.timeouts for d in made] == [[runner.JOIN_S], [runner.JOIN_S]]
+    assert second(None, 2) == (None, None) and len(made) == 2  # nothing is built after close
+
+    # on from the start: both are there before the first frame
+    made.clear()
+    bench = _bench(tmp_path / "on", preroll=4.0)
+    assert len(made) == 2 and bench.session.preroll_s == 4.0
+    bench.cleanup()
+    assert [d.closed for d in made] == [1, 1]
+
+    # never switched on: cleanup has nothing to close but the live detector
+    made.clear()
+    bench = _bench(tmp_path / "never")
+    bench.cleanup()
+    assert [d.closed for d in made] == [1]
+
+
 def test_bench_build_failure_closes_the_detector(tmp_path, monkeypatch, made):
 
     def broken(_p):
@@ -223,3 +258,7 @@ def test_bench_build_failure_closes_the_detector(tmp_path, monkeypatch, made):
     with pytest.raises(FileNotFoundError):
         _bench(tmp_path)
     assert [d.closed for d in made] == [1]
+    made.clear()
+    with pytest.raises(FileNotFoundError):
+        _bench(tmp_path, preroll=4.0)
+    assert [d.closed for d in made] == [1, 1]  # the live detector and the frame buffer's

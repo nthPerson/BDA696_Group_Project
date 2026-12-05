@@ -573,7 +573,8 @@ def eval_gating(
         list[float] | None,
         typer.Option(
             help="Frame buffer in seconds, repeatable (e.g. --preroll 0 --preroll 4): frames "
-            "from just before the gate opened are processed too. Replay only. Default: none."
+            "from just before the gate opened are processed too. Every session is replayed with "
+            "these values, whatever its live run used. Default: none."
         ),
     ] = None,
     team: Annotated[
@@ -1155,6 +1156,14 @@ def bench(
     open_browser: Annotated[
         bool, typer.Option("--open/--no-open", help="Open the lab console in the browser.")
     ] = True,
+    preroll: Annotated[
+        float,
+        typer.Option(
+            help="Frame buffer in seconds (0 to 6; 0 = off): frames from just before the gate "
+            "opened are processed too. Also a slider in the console (Frame buffer); Reset "
+            "there goes back to the rules file's value."
+        ),
+    ] = 0.0,
 ) -> None:
     """FormCoach Bench: the lab console and the coach page in the browser (Chrome, Edge,
     Firefox, Safari), served on http://localhost only.
@@ -1176,13 +1185,16 @@ def bench(
     if video_width < 16:
         console.print("[bold red]--video-width must be at least 16 pixels[/]")
         raise typer.Exit(2)
+    if not 0 <= preroll <= 6:
+        console.print("[bold red]--preroll must be between 0 and 6 seconds[/]")
+        raise typer.Exit(2)
     from formcoach.bench.runner import run_bench
 
     try:
         run_bench(
             camera=camera, video=video, fake=fake, exercise=exercise, model=model, rules=rules,
             board=board.value if board is not None else None, port=port, http_port=http_port,
-            open_browser=open_browser, video_width=video_width,
+            open_browser=open_browser, video_width=video_width, preroll=preroll,
             say=lambda line: console.print(escape(line), highlight=False),
         )  # fmt: skip
     except (FileNotFoundError, ImportError, OSError, RuntimeError, ValueError) as exc:

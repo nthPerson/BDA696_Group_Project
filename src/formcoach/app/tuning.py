@@ -6,8 +6,9 @@ file: it changes an :class:`Overrides` set over a base :class:`~formcoach.rules.
 :meth:`Overrides.engine` is the base engine with the overridden rule thresholds, used to judge
 new reps, and :func:`rejudge` judges reps already counted again from their stored metrics, so
 nothing re-runs pose. :meth:`Overrides.document` is the complete rules document with every
-override applied (rule thresholds, the energy gate and the rep counter's minimum range), saved
-with each capture; :meth:`Overrides.save` writes it as a YAML rules file for review.
+override applied (rule thresholds, the energy gate, the frame buffer and the rep counter's
+minimum range), saved with each capture; :meth:`Overrides.save` writes it as a YAML rules
+file for review.
 
 Keys:
 
@@ -19,6 +20,9 @@ Keys:
   0.5-30 in steps of 0.5.
 - ``gate.on_windows`` / ``gate.off_windows``: consecutive active/idle windows to open/close the
   energy gate, 1-10 and 1-40, whole numbers.
+- ``gate.preroll_s``: the live session's frame buffer in seconds (0, the default, is off):
+  frames from this long before the gate opened are processed too
+  (:mod:`formcoach.app.session`), 0-6 in steps of 0.5.
 - ``seg.min_range_deg``: the angle range (degrees) the rep counter must see before it counts,
   10-60 in steps of 1.
 """
@@ -66,7 +70,7 @@ PACKAGE_RULES_DIR = DEFAULT_RULES.parent
 @dataclass(frozen=True)
 class Param:
     """One slider: ``key`` (see the module doc), a short ``label``, a ``group`` (``"rules"``,
-    ``"gate"`` or ``"counter"``), the ``unit`` (``"deg"``, ``"s"``, ``"(m/s²)²"``,
+    ``"gate"``, ``"buffer"`` or ``"counter"``), the ``unit`` (``"deg"``, ``"s"``, ``"(m/s²)²"``,
     ``"windows"`` or ``""``), the allowed ``min``/``max``, the slider ``step`` and the base
     rules file's ``default``, all in that unit."""
 
@@ -106,6 +110,9 @@ SETTINGS: dict[str, _Setting] = {
     "gate.off_windows": _Setting(
         "Windows to close", "gate", "windows", 1.0, 40.0, 1.0,
         "gate", "off_windows", GATE_OFF_WINDOWS,
+    ),
+    "gate.preroll_s": _Setting(
+        "Length", "buffer", "s", 0.0, 6.0, 0.5, "gate", "preroll_s", 0.0
     ),
     "seg.min_range_deg": _Setting(
         "Minimum range", "counter", "deg", 10.0, 60.0, 1.0,
@@ -174,7 +181,8 @@ class Overrides:
 
     def params(self, exercise: str) -> list[Param]:
         """The sliders for ``exercise``: one per condition of each of its rules (in the rules
-        file's order), then the energy gate's three and the rep counter's minimum range.
+        file's order), then the energy gate's three, the frame buffer and the rep counter's
+        minimum range.
 
         Raises:
             KeyError: the base rules have no ``exercise``.
@@ -236,8 +244,8 @@ class Overrides:
 
     def document(self) -> dict:
         """A deep copy of the base rules document with every override applied: rule thresholds,
-        ``gate`` (``energy_threshold_ms2sq``, ``on_windows``, ``off_windows``) and
-        ``rep_segmentation.min_range_deg``."""
+        ``gate`` (``energy_threshold_ms2sq``, ``on_windows``, ``off_windows``, ``preroll_s``)
+        and ``rep_segmentation.min_range_deg``."""
         doc = copy.deepcopy(self.base.doc)
         self._apply_rules(doc)
         for key, s in SETTINGS.items():

@@ -32,7 +32,7 @@ from pathlib import Path
 import yaml
 
 from formcoach.app.link import FAKE_ID, KITS_FILE, LinkManager
-from formcoach.app.session import EXERCISES, LiveSession
+from formcoach.app.session import EXERCISES, PREROLL_KEY, LiveSession
 from formcoach.bench import DEFAULT_HTTP_PORT, HOST, JPEG_QUALITY, VIDEO_MAX_FPS, VIDEO_WIDTH
 from formcoach.bench.controller import Controller
 from formcoach.bench.hub import Hub
@@ -110,6 +110,40 @@ class Bench:
         self.session.stop()
 
 
+class _LazyDetector:
+    """The frame buffer's pose detector, built when it is first needed: a Bench that never
+    switches the buffer on does not load a second MediaPipe graph. ``detect(frame_bgr, t_ms)``
+    like the detector ``make()`` returns; :meth:`prepare` builds it ahead of the first frame
+    (``LiveSession`` calls it when the buffer goes on). Call it and :meth:`prepare` on the
+    session thread; :meth:`close` (any thread, after the session stopped or with a timeout)
+    closes what was built."""
+
+    def __init__(self, make: Callable[[], object]):
+        self._make = make
+        self._detector = None
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def prepare(self) -> None:
+        with self._lock:
+            if self._detector is None and not self._closed:
+                self._detector = self._make()
+
+    def __call__(self, frame, t_ms: int):
+        self.prepare()
+        if self._detector is None:  # closed before it was ever needed
+            return None, None
+        return self._detector(frame, t_ms)
+
+    def close(self, timeout: float | None = None) -> bool:
+        """Close the detector if one was built; nothing is built afterwards. ``timeout`` (s)
+        and the return value as :meth:`formcoach.pose.landmarker.PoseDetector.close`."""
+        with self._lock:
+            self._closed = True
+            detector = self._detector
+        return True if detector is None else detector.close(timeout=timeout)
+
+
 def build(
     *,
     camera: int | None,
@@ -126,6 +160,7 @@ def build(
     kits_file: Path = KITS_FILE,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    preroll: float = 0.0,
 ) -> Bench:
     """Assemble the Bench; binds nothing and starts no session thread.
 
@@ -138,11 +173,15 @@ def build(
     ``team_root``; ``save_rules`` writes only inside ``rules_dir_base`` (default: the current
     directory, where the bench was started); kit labels live in ``kits_file``. ``clock`` (s)
     and ``sleep`` drive the session, the link, the fake scene and the fake watch (tests
-    inject them).
+    inject them). ``preroll``: the frame buffer in seconds the session starts with (the
+    ``gate.preroll_s`` tuning parameter; 0 leaves the rules file's value, which is off unless
+    the file sets it). The session always gets a second detector for the buffer's frames, so
+    the slider works whatever the session started with; with a camera or a video it is a
+    second MediaPipe graph that is only built when the buffer is first switched on.
 
     Raises:
         ValueError: not exactly one source, unknown exercise, model or board, or a rules file
-            that is malformed or lacks ``exercise``.
+            that is malformed or lacks ``exercise``, or a negative ``preroll``.
         FileNotFoundError: the rules, model, video, camera or serial port is missing.
         ImportError: the ``vision`` (OpenCV, MediaPipe) or ``device`` extra is not installed.
         RuntimeError: the camera opened but gave no frames.
@@ -165,6 +204,8 @@ def build(
         raise ValueError(f"unknown board {board!r}; choose {', '.join(BOARDS)}")
     if video is not None and not Path(video).exists():
         raise FileNotFoundError(f"cannot open video {video}: no such file")
+    if not preroll >= 0:
+        raise ValueError(f"the frame buffer must be 0 s or longer, got {preroll!r}")
 
     rules_file = Path(rules) if rules is not None else WEBCAM_RULES
     try:
@@ -188,6 +229,7 @@ def build(
     # cleanup (or a failed build) closes it
     scene = None
     detector = None
+    detector_preroll = None  # the second detector, for the frame buffer's frames
     if fake:
         from formcoach.pose.synthetic import FakeScene
 
@@ -196,6 +238,7 @@ def build(
             exercise=exercise if exercise != "idle" else "curl", clock=clock, sleep=sleep
         )
         detect = scene.detect
+        detect_preroll = scene.late_detector()
     else:
         detect = detector = landmarker.make_landmarker(model)
 
@@ -205,6 +248,10 @@ def build(
         kind = board or ("fake" if fake else None)
         if kind is not None:
             links.connect(kind, FAKE_ID if kind == "fake" else port)
+        if not fake:  # a second MediaPipe graph: frames out of time order would break tracking
+            detect_preroll = detector_preroll = _LazyDetector(
+                lambda: landmarker.make_landmarker(model)
+            )
         session = LiveSession(
             exercise=exercise,
             detect=detect,
@@ -213,7 +260,12 @@ def build(
             clock=clock,
             rules_name=rules_file.name,
             keep_log=False,  # nothing writes the session log; a take keeps its own rows
+            detect_preroll=detect_preroll,
         )
+        if preroll > 0:
+            session.set_param(PREROLL_KEY, preroll)
+        if session.preroll_s > 0 and detector_preroll is not None:
+            detector_preroll.prepare()  # on from the start (option or rules file): build it now
         if video is not None:
             source = f"video {Path(video).name}"
         elif camera is not None:
@@ -244,8 +296,9 @@ def build(
 
             frames = camera_mod.open_camera(int(camera))
     except BaseException:
-        if detector is not None:  # no session thread yet, so nothing is mid-frame
-            detector.close()
+        for d in (detector, detector_preroll):
+            if d is not None:  # no session thread yet, so nothing is mid-frame
+                d.close()
         if controller is not None:
             controller.close()
         links.disconnect()
@@ -256,8 +309,9 @@ def build(
         # second); each step runs even if an earlier one raises
         with contextlib.ExitStack() as stack:
             stack.callback(links.disconnect)
-            if detector is not None:  # waits for a frame still in flight, as long as the join
-                stack.callback(detector.close, timeout=JOIN_S)
+            for d in (detector_preroll, detector):
+                if d is not None:  # waits for a frame still in flight, as long as the join
+                    stack.callback(d.close, timeout=JOIN_S)
             stack.callback(controller.close)
             close = getattr(frames, "close", None)
             if close is not None:
@@ -307,6 +361,7 @@ def run_bench(
     open_browser: bool = True,
     video_width: int = VIDEO_WIDTH,
     say: Callable[[str], None] = print,
+    preroll: float = 0.0,
 ) -> None:
     """Serve the Bench on ``http://localhost:<http_port>/lab`` until Ctrl-C (arguments as in
     :func:`build`; ``open_browser`` opens the lab console).
@@ -323,7 +378,7 @@ def run_bench(
     try:
         bench = build(
             camera=camera, video=video, fake=fake, exercise=exercise, model=model, rules=rules,
-            board=board, port=port, video_width=video_width,
+            board=board, port=port, video_width=video_width, preroll=preroll,
         )  # fmt: skip
     except BaseException:
         sock.close()

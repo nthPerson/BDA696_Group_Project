@@ -95,8 +95,11 @@ export function mountTune(root, send, onPick) {
     sliders.clear();
     const ex = server.exercise;
     const byGroup = (g) => server.params.filter((p) => p.group === g);
-    const title = { rules: `${titleCase(ex)} rules`, counter: "Rep counter", gate: "Energy gate" };
-    const note = { rules: " (re-judges this session)", gate: " (used when the source is Energy)" };
+    const title = { rules: `${titleCase(ex)} rules`, counter: "Rep counter", buffer: "Frame buffer", gate: "Energy gate" };
+    const note = {
+      rules: " (re-judges this session)", buffer: " (also counts frames from just before the gate opened; 0 = off)",
+      gate: " (used when the source is Energy)",
+    };
     const group = (g) => {
       const ps = byGroup(g);
       if (!ps.length) return [];
@@ -106,7 +109,7 @@ export function mountTune(root, send, onPick) {
         ps.map((p) => slider(p, server.values)))];
     };
     groups.replaceChildren(...group("rules"));
-    more.replaceChildren(...group("counter"), ...group("gate"));
+    more.replaceChildren(...group("counter"), ...group("buffer"), ...group("gate"));
   }
 
   function render(s) {

@@ -754,8 +754,9 @@ def run_pipeline(
     ``preroll_s`` > 0 (seconds) models a frame buffer in front of the pipeline: frames that
     arrive while the gate is closed are held for that long, and when the gate opens the held
     ones are processed first (and count as processed), so the start of a set is not lost to the
-    gate's reaction time. Held frames that age out are skipped. The live app has no such buffer;
-    ``0`` is the pipeline as the demo runs it. The ``gate_open`` event keeps the time the gate
+    gate's reaction time. Held frames that age out are skipped. The live session has the same
+    buffer as an option (:mod:`formcoach.app.session`, ``gate.preroll_s``); ``0`` is the
+    pipeline as the demo runs it. The ``gate_open`` event keeps the time the gate
     opened, so reps found in buffered frames can start and end before it: with a buffer the
     events are in the order they were produced, not sorted by time (the frame log stays in
     time order).
@@ -831,7 +832,7 @@ def run_replay(
     side: str = "both",
     view: str = "frontal",
     as_recorded: bool | None = None,
-    preroll_s: float = 0.0,
+    preroll_s: float | None = None,
 ) -> PipelineResult:
     """Replay a session directory through the pipeline; writes events/frames/session.json to
     ``out_dir`` when given. ``side``/``view`` default to the session's ``meta.json`` values.
@@ -840,8 +841,9 @@ def run_replay(
     :func:`formcoach.app.replay_recorded.replay_as_recorded` with ``gate`` (default
     ``"recorded"``), ``rules``, ``gate_kwargs``, ``out_dir``, ``on_event`` and ``preroll_s``;
     ``exercise``, ``headless``, ``speed``, ``side`` and ``view`` do not apply there. Otherwise
-    ``gate`` defaults to ``"always_on"``. ``preroll_s`` (seconds, default 0: none) is the frame
-    buffer of :func:`run_pipeline`.
+    ``gate`` defaults to ``"always_on"``. ``preroll_s`` is the frame buffer of
+    :func:`run_pipeline` in seconds; ``None`` (default) means the buffer a Bench take was
+    recorded with, and none for any other session.
 
     Raises:
         ValueError: ``gate="recorded"`` for a session that is not replayed as recorded.
@@ -874,7 +876,7 @@ def run_replay(
         on_event = lambda e: (overlay.on_event(e), prev(e) if prev else None)  # noqa: E731
     result = run_pipeline(
         src, frames, exercise=exercise, gate=g, rules=rules, log=log, on_event=on_event,
-        preroll_s=preroll_s,
+        preroll_s=preroll_s or 0.0,
     )  # fmt: skip
     result.summary["session"] = str(session)
     result.summary["meta"] = src.meta

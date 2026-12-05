@@ -4,8 +4,55 @@ Newest entry first. Every work session ends with an entry: what changed, what's 
 questions, blockers. This is how teammates and future Claude Code sessions pick up context.
 Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-START-HERE.md`.
 
-**Current phase:** Phase 4 (Nov 18 – Dec 11) · **Current checkpoint:** 1–3 + software of 4–6 merged; main claim tested on whole MM-Fit workouts with held-out subjects (2026-12-04); FormCoach Bench built, not yet run on hardware → one-person pilot recording (`docs/howto/pilot-recording.md`), slides (due Mon Dec 7), final report (due Fri Dec 11)
+**Current phase:** Phase 4 (Nov 18 – Dec 11) · **Current checkpoint:** 1–3 + software of 4–6 merged; main claim tested on whole MM-Fit workouts with held-out subjects (2026-12-04); FormCoach Bench run on hardware by Robert (2026-12-05: works, needs tuning) → one-person pilot recording (`docs/howto/pilot-recording.md`), slides (due Mon Dec 7), final report (due Fri Dec 11)
 **Hardware:** K1 verified 2026-10-08; K2–K4 self-tested 2026-10-28; K5 (Bryce's) self-test PASS on fw 1.1.2 2026-11-29, > 30 min on battery and recharges (2026-12-01); fw 1.1.2 gives each kit a unique BLE name, re-flash K1–K4 (ADR-0037); a kit `…8E:94` (label unknown) ran end to end with `demo --board ble` on Windows 2026-11-18 · **Go/no-go on vision path:** go, recorded 2026-12-04 (ADR-0040)
+
+---
+
+## 2026-12-05 — The live session has the frame buffer, off by default (Claude Code with Robert)
+
+PRs #27, #30 and #31 are merged. Robert ran the Bench with a kit on Windows: it works and
+needs tuning. He decided that the live app gets the frame buffer before the demo, built beside
+his pilot recording. This entry is the PR for it (`feat/live-frame-buffer`, ADR-0046).
+
+### What changed
+- **`gate.preroll_s`, the frame buffer in seconds (0 to 6; 0 = off, the default).** A slider in
+  the lab console (group "Frame buffer") and `formcoach bench --preroll 4`. While the gate is
+  closed the session keeps the last N seconds of camera frames; when it opens they are run
+  through pose and the rep counter first, so the first rep of a set is not lost to the gate's
+  reaction time. The video stays live; the counters catch up in about 2 s for a 4 s buffer.
+- How: `formcoach.app.session.LiveSession` (module doc, "Frame buffer") feeds the pipeline from
+  one ordered work list; held frames are run through a second MediaPipe graph, at most two per
+  camera frame. `bench/runner.py` builds that second detector when the buffer is first switched
+  on. An independent review found no fault in the buffer's logic; its findings (the second graph
+  was loaded even with the buffer off, no byte limit on held frames, stale wording, one
+  live/replay difference for two slider changes on one frame) are fixed in the same PR.
+- A take recorded with the buffer on replays to its live counts: `replay_as_recorded` reads the
+  buffer's length, and changes to it, from the take. `eval gating --preroll` is unchanged.
+- With the buffer off nothing changes in the live loop (same code path as before).
+- `make lint test`: ruff clean, 625 Python tests and 109 JS tests pass. Run for real on Linux:
+  `formcoach bench --fake --preroll 4` (server, session thread, socket) and two real MediaPipe
+  graphs through the session. Not run with a camera, a person or a kit.
+- Docs: `docs/howto/bench.md` §1, §4 (what you see, memory), §5, §6 and a new line in the §9
+  hardware checklist; `docs/howto/gating.md` §5; the paper's limitations now say the buffer is
+  an option in the live app whose cost there is not measured.
+
+### Next
+- **Robert, about 20 minutes on the Windows laptop, after the pilot takes** (the pilot itself
+  runs on `main`, buffer off): `docs/howto/bench.md` §9, the frame-buffer line. Start with
+  `--preroll 4`, do 5 curls from standing still, and write down reps counted, lowest FPS while
+  the counters catch up, how long the counts lag, and whether the video stutters. If it holds
+  30 frames/s or close and counts the first rep, add `--preroll 4` to the demo command in
+  `docs/pilot-day.md` and re-record the fallback video with it; if not, leave it off and tell
+  Claude the numbers (the budget per frame, `PREROLL_CATCHUP` in `session.py`, is the knob).
+- Then as before: `make eval-pilot` in WSL, the seven `[TBD]`s of the paper, the slides.
+
+### Open questions
+- Should the demo run with the buffer on? Decided by the hardware check above.
+- Is a statement on AI-assisted development required in the final report? (still open)
+
+### Blockers
+- None. The buffer is off unless switched on, so merging this does not change the demo.
 
 ---
 

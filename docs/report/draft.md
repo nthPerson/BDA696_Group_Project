@@ -686,10 +686,10 @@ The limits of this result are as follows. (1) The replay reads MM-Fit's stored 3
 no pose model, so it measures frames, not processor time. Frames are the cost that pose
 estimation scales with; the per-frame cost on a laptop is measured separately (Section 7.6).
 (2) It is ten subjects in one laboratory with a smartwatch on the left wrist, not our wearable.
-(3) The frame buffer is evaluated in replay and is not yet part of the live application. In live
-use the buffered frames must be processed in a burst when the gate opens, which delays the
-feedback on the first repetition of a set by the time that burst takes, and four seconds of
-frames are held in memory while the gate is closed. (4) Twelve settings and a 98% target are our
+(3) The frame buffer is evaluated in replay. The live application has it as an option that is
+off by default, and its cost there is not measured: in live use the buffered frames must be
+processed after the gate opens, which delays the feedback on the first repetition of a set by
+the time that takes, and four seconds of frames are held in memory while the gate is closed. (4) Twelve settings and a 98% target are our
 choices, and the target was chosen after the settings had been compared; every setting and three
 other targets are reported. The choice of setting is also not fully blind to the test subjects:
 the blocks used to choose it are gated by models whose training data included the test
@@ -786,7 +786,8 @@ device, and the transfer result in Section 7.2 shows how much that can matter. T
 form-fault labels: rule sensitivity is measured with synthetic perturbations, which may not
 resemble real faulty movement, and "correct form" is assumed for all MM-Fit repetitions. The pose
 is from a single frontal camera. The gating benchmark measures frames on stored pose, not
-processor time, and its frame buffer is not yet in the live application. Our own sensor is
+processor time, and its frame buffer is an option in the live application whose cost there is
+not measured. Our own sensor is
 covered by a pilot with one person who is also a developer. Hardware reliability across kits is still uneven. The system
 covers four exercises with hand-written rules.
 
@@ -811,8 +812,8 @@ feedback on 98.3% of them while processing 64% of the frames, and without the bu
 of the repetitions. Six of eleven form rules work on subjects held out of their calibration. The
 main limitations are that models did not transfer between sensor placements, that rule
 thresholds did not transfer between pose sources, that the frame buffer is evaluated in replay
-and not yet in the live application, and that our own sensor has only a one-person pilot behind
-it. The contribution is an
+and not yet measured in the live application, and that our own sensor has only a one-person
+pilot behind it. The contribution is an
 open, reproducible reference design for sensor-gated form feedback: hardware, firmware, data
 pipeline, models and evaluation.
 

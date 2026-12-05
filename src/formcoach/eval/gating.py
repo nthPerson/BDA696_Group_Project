@@ -10,8 +10,9 @@ only) and ``feedback_same`` (found by both and given the same fault codes).
 
 ``prerolls`` (``--preroll``, seconds) adds a frame buffer in front of the pipeline
 (:func:`formcoach.app.pipeline.run_pipeline`): every gate but always-on is replayed once per
-value and the table gains a ``preroll_s`` column. The buffer exists only in replay; it asks
-what a recorded session would have given with one, at the setting the held-out benchmark chose.
+value and the table gains a ``preroll_s`` column. It asks what a recorded session would have
+given with that buffer, at the setting the held-out benchmark chose; a Bench take is replayed
+with the values given here (default 0), not with the buffer its live session ran with.
 
 The benchmark on whole public workouts with held-out subjects is
 :mod:`formcoach.eval.gating_heldout`; this command is for the fixture and the team's takes."""
@@ -217,7 +218,8 @@ def evaluate(
                 **(
                     {
                         "frame buffer": "`preroll_s` seconds of frames from before the gate "
-                        "opened are processed too (replay only; the live app has no buffer); "
+                        "opened are processed too (each row is replayed with its `preroll_s`, "
+                        "not with the buffer a take's live session ran with); "
                         "values: " + ", ".join(f"{p:g}" for p in prerolls)
                     }
                     if buffered
