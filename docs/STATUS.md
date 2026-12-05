@@ -9,6 +9,40 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — Pilot day, Part 3: the Windows clone's environment was replaced from WSL (Claude Code with Robert)
+
+PR #32 (the live frame buffer, entry below) is merged. Robert reached Part 3 of
+`docs/pilot-day.md` on the ThinkPad and the Bench did not start.
+
+### What changed
+- Cause (from the two error messages; the ThinkPad cannot be reached from this session): `uv`
+  was run in the Windows clone from a WSL shell (`/mnt/c/...`). `uv` then rebuilt `.venv` as a
+  Linux environment without the extras. WSL said "needs the bench extra"; PowerShell could not
+  remove the Linux `lib64` link (`Access is denied`).
+- Fix given to Robert: delete `.venv` from WSL, then the `uv sync …` line of Part 1 in
+  PowerShell, and run the Bench from PowerShell only.
+- `docs/pilot-day.md`: Part 1 now says to run `uv` in the Windows clone from PowerShell only,
+  and "If something goes wrong" has both symptoms with the fix.
+- `docs/pilot-day.md` **Part 6b, the frame buffer check** (Robert asked for it): three sets of
+  five curls with the buffer off, three with 4 s, and one run with movement that is not a rep
+  (picking up, a step, putting down), all without recording a take and read from a screen
+  recording of the lab console. A table turns what he saw into the demo command. Part 0 no
+  longer lists pull requests to merge; Parts 5 and 6 say to record with the buffer off; the
+  sheet and the day-of command follow.
+
+### Next
+- **Robert:** continue with Part 3. After the takes, Part 6b (the frame buffer check), then
+  the demo rehearsal with what it decided, then Part 9 in a clone inside WSL. Paste the sheet
+  to Claude.
+
+### Open questions
+- As in the entry below.
+
+### Blockers
+- None once the environment is rebuilt.
+
+---
+
 ## 2026-12-05 — The live session has the frame buffer, off by default (Claude Code with Robert)
 
 PRs #27, #30 and #31 are merged. Robert ran the Bench with a kit on Windows: it works and
