@@ -27,6 +27,7 @@ import pytest
 from typer.testing import CliRunner
 
 from formcoach.app.capture import TakeLabels
+from formcoach.app.session import PREROLL_KEY
 from formcoach.bench import protocol
 from formcoach.cli import app as cli_app
 from formcoach.io.protocol import Command
@@ -551,6 +552,57 @@ def test_cli_bench_rejects_two_sources_and_reports_missing_extra(monkeypatch):
         port = busy.getsockname()[1]
         r = runner.invoke(cli_app, ["bench", "--fake", "--no-open", "--http-port", str(port)])
     assert r.exit_code == 2 and "--http-port" in r.output and str(port) in r.output
+
+
+def test_cli_bench_rejects_a_frame_buffer_outside_its_range():
+    runner = CliRunner()
+    for bad in ("-1", "6.5", "nan"):
+        r = runner.invoke(cli_app, ["bench", "--fake", "--no-open", "--preroll", bad])
+        assert r.exit_code == 2 and "--preroll" in r.output, bad
+
+
+def test_the_frame_buffer_is_a_slider_and_a_start_option(tmp_path):
+    TestClient = _need_starlette()
+    from formcoach.bench import runner
+
+    with pytest.raises(ValueError, match="frame buffer"):
+        runner.build(camera=None, video=None, fake=True, exercise="curl", preroll=-1.0,
+                     team_root=tmp_path / "t", rules_dir_base=tmp_path,
+                     kits_file=tmp_path / "kits.json")  # fmt: skip
+
+    off = Rig(tmp_path / "off")
+    try:
+        assert off.session.preroll_s == 0.0 and off.session.overrides.values == {}
+        assert off.session.detect_preroll is not None  # so the slider works from any start
+    finally:
+        off.close()
+
+    rig = Rig(tmp_path / "on", preroll=4.0)
+    try:
+        s = rig.session
+        assert s.preroll_s == 4.0 and s.overrides.values == {PREROLL_KEY: 4.0}
+        with TestClient(rig.bench.app) as client, client.websocket_connect(WS_URL) as ws:
+            hello = recv(ws)
+            param = next(p for p in hello["state"]["params"] if p["key"] == PREROLL_KEY)
+            assert (param["group"], param["min"], param["max"], param["step"]) == (
+                "buffer", 0.0, 6.0, 0.5,
+            )  # fmt: skip
+            assert hello["state"]["values"] == {PREROLL_KEY: 4.0}
+
+            ws.send_json({"cmd": "set_param", "key": PREROLL_KEY, "value": 2.5})
+            rig.step_until(lambda: s.preroll_s == 2.5)
+            until(ws, lambda m: is_state(m) and m["state"]["values"].get(PREROLL_KEY) == 2.5)
+            ws.send_json({"cmd": "reset_params"})
+            rig.step_until(lambda: s.preroll_s == 0.0)
+            until(ws, lambda m: is_state(m, values={}))
+
+            # idle keeps the slider (gate and counter settings stay), though it has no buffer
+            ws.send_json({"cmd": "set_exercise", "exercise": "idle"})
+            rig.step_until(lambda: s.exercise == "idle")
+            st = until(ws, lambda m: is_state(m, exercise="idle"))
+            assert any(p["key"] == PREROLL_KEY for p in st["state"]["params"])
+    finally:
+        rig.close()
 
 
 def test_bench_package_is_not_imported_by_the_core():

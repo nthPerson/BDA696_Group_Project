@@ -654,3 +654,110 @@ def test_eval_gating_totals_sum_the_takes(take, tmp_path):
     assert "All sessions together" not in out.read_text(encoding="utf-8")
     alone = gating.evaluate([take.dir, late.dir], gates=("recorded",), out=out)
     assert gating.totals(alone).empty
+
+
+# ---- takes recorded with the live session's frame buffer (ADR-0046) -----------------------------
+PREROLL = "gate.preroll_s"
+
+
+def _late(t: float) -> bool:
+    """The watch flags movement 8 s after the person started (``busy`` starts at 2 s)."""
+    return 10.0 <= t < 34.0
+
+
+def test_a_take_recorded_with_the_live_frame_buffer_replays_to_the_live_counts(tmp_path):
+    plain = record_take(tmp_path / "plain", watch_schedule=_late)
+    live = record_take(
+        tmp_path / "buffered", watch_schedule=_late,
+        actions={0.5: lambda s: s.set_param(PREROLL, 4.0)},  # before recording: in meta.json
+    )  # fmt: skip
+    meta = json.loads((live.dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["overrides"] == {PREROLL: 4.0}
+    # live, the buffer found reps the late gate lost (pose runs on every frame of a recording,
+    # so the session needed no second detector here)
+    assert live.summary_arms["l"]["reps"] > plain.summary_arms["l"]["reps"]
+    assert live.check["reps_by_arm"] == {a: v["reps"] for a, v in live.summary_arms.items()}
+
+    again = replay_as_recorded(live.dir)  # the take's own buffer
+    assert again.summary["arms"] == live.summary_arms
+    assert fault_codes(again) == fault_codes_live(live)
+    logged = read_events(live.dir).query("kind == 'rep'")
+    replayed = [e for e in again.events if e.kind == "rep"]
+    np.testing.assert_allclose([e.t for e in replayed], logged["t"], atol=1e-6)
+    assert replay_as_recorded(live.dir, preroll_s=4.0).summary["arms"] == live.summary_arms
+
+    # "what if" both ways: this take without its buffer is the take recorded without one,
+    # and that one with a buffer gives what this one gave live
+    without = replay_as_recorded(live.dir, preroll_s=0.0)
+    assert without.summary["arms"] == plain.summary_arms
+    assert replay_as_recorded(plain.dir, preroll_s=4.0).summary["arms"] == live.summary_arms
+    # run_replay (formcoach demo --source replay) follows the take too
+    assert pipeline.run_replay(live.dir).summary["arms"] == live.summary_arms
+    assert pipeline.run_replay(live.dir, preroll_s=0.0).summary["arms"] == plain.summary_arms
+
+
+def test_buffer_changes_during_a_take_are_replayed_when_they_happened(tmp_path):
+    # two sets, 2-14 s and 20-34 s; the watch is 5 s late for each
+    def sets(t):
+        return 2.0 <= t < 14.0 or 20.0 <= t < 34.0
+
+    def watch(t):
+        return 7.0 <= t < 14.0 or 25.0 <= t < 34.0
+
+    def record(name, actions):
+        return record_take(tmp_path / name, scene_schedule=sets, watch_schedule=watch,
+                           actions=actions)  # fmt: skip
+
+    none = record("none", None)
+    both = record("both", {0.5: lambda s: s.set_param(PREROLL, 4.0)})
+    # on for the first set, switched off between the sets (a params_changed event in the take)
+    first = record("first", {0.5: lambda s: s.set_param(PREROLL, 4.0),
+                             17.0: lambda s: s.reset_params()})  # fmt: skip
+    # off at the start, switched on between the sets, shortened while the gate is closed
+    second = record("second", {16.0: lambda s: s.set_param(PREROLL, 6.0),
+                               18.0: lambda s: s.set_param(PREROLL, 3.0)})  # fmt: skip
+
+    reps = {k: v.summary_arms["l"]["reps"] for k, v in
+            {"none": none, "both": both, "first": first, "second": second}.items()}  # fmt: skip
+    assert reps["none"] < reps["first"] < reps["both"] and reps["none"] < reps["second"]
+    changed = read_events(second.dir).query("kind == 'params_changed'")
+    assert [p["value"] for p in changed["payload"]] == [6.0, 3.0]
+
+    for live in (none, both, first, second):
+        again = replay_as_recorded(live.dir)
+        assert again.summary["arms"] == live.summary_arms
+        assert fault_codes(again) == fault_codes_live(live)
+        assert again.frames_total == len(pd.read_parquet(live.dir / "frames.parquet"))
+    # every take is the same 40 s: with one buffer for the whole take they all agree
+    fixed = [replay_as_recorded(t.dir, preroll_s=4.0).summary["arms"] for t in (none, first)]
+    assert fixed[0] == fixed[1] == both.summary_arms
+
+
+def test_two_buffer_changes_on_one_frame_replay_as_they_ran(tmp_path):
+    # a slider dragged while the loop was busy: both commands run before the same frame
+    def drag(s):
+        s.call(lambda s: s.set_param(PREROLL, 1.0))  # lets go of all but the last second
+        s.call(lambda s: s.set_param(PREROLL, 6.0))
+
+    live = record_take(
+        tmp_path, watch_schedule=_late,
+        actions={0.5: lambda s: s.set_param(PREROLL, 6.0), 9.0: drag},
+    )  # fmt: skip
+    changed = read_events(live.dir).query("kind == 'params_changed'")
+    assert [p["value"] for p in changed["payload"]] == [1.0, 6.0]
+    assert changed["t"].nunique() == 1
+    again = replay_as_recorded(live.dir)
+    assert again.summary["arms"] == live.summary_arms
+    assert fault_codes(again) == fault_codes_live(live)
+    # the gate opened at 11 s with only the frames since 8 s still held, not the 6 s asked for
+    whole = replay_as_recorded(live.dir, preroll_s=6.0)
+    assert whole.frames_processed - again.frames_processed == pytest.approx(3.0 * FPS, abs=3)
+
+
+def test_a_broken_buffer_value_in_a_take_reads_as_no_buffer(tmp_path):
+    live = record_take(tmp_path, watch_schedule=_late)
+    meta_path = live.dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["overrides"] = {PREROLL: "soon"}
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    assert replay_as_recorded(live.dir).summary["arms"] == live.summary_arms

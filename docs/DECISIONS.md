@@ -917,3 +917,59 @@ estimation when the gate opens (4 s at 30 fps is 120 detections, at the `detect_
 `reports/pose_cost.md` gives), and feedback on a rep inside the buffered stretch would arrive
 late in a live session. The paper has to say that the buffered rows are a replay of recorded
 takes, not the application as it ran.
+
+## ADR-0046 · The live session gets the frame buffer as a tuning parameter, off by default; a second detector works the held frames off · 2026-12-05 · accepted (tested on synthetic input; not yet timed on hardware)
+
+Context: ADR-0041 measured that a gate without a frame buffer loses 6 % of the repetitions,
+mostly the first of a set, and that a 4 s buffer recovers them; ADR-0045 left the live session
+without one. Robert decided on 2026-12-05 that the live app should have it before the Dec 9
+demo, built beside his pilot recording (which runs on `main` without it).
+
+Decision:
+
+- `gate.preroll_s` (0 to 6 s, step 0.5) is a tuning parameter like the energy gate's: 0 unless
+  the rules file sets it, a slider in the lab console (group "Frame buffer"), `formcoach bench
+  --preroll S` at start, saved with a take's overrides and by "Save as rules file…". With 0
+  the live loop takes exactly the path it took before.
+- While the gate is closed `LiveSession` keeps the last `preroll_s` seconds of frames (at most
+  300 frames or 768 MB of pictures). When the gate opens they go through the pipeline first, in time order. Everything the
+  pipeline is given (gate changes, frames, skips) passes through one ordered work list, so the
+  frame log keeps one row per frame in time order.
+- Held frames have no pose (pose does not run with the gate closed; that is the saving). They
+  are run through a **second detector** (`detect_preroll`: a second MediaPipe graph of the same
+  model, built when the buffer is first switched on, so a Bench that leaves it off loads one
+  graph as before; the fake scene has its own), at most two per camera frame, while the first detector
+  keeps running on the live frames. The picture and skeleton stay live; counters, totals and
+  cues catch up over about half the buffer's length. A session without a second detector
+  (`run_live`, the OpenCV demo) logs held frames as skipped, which is the behaviour without a
+  buffer.
+- During a recording pose runs on every frame anyway, so held frames go through at once and the
+  take needs nothing new: `replay_as_recorded(preroll_s=None)`, now the default, reads the
+  buffer's length and its changes from the take (`meta["overrides"]`, the rules document,
+  `params_changed` events) and replays to the live counts and fault codes. A number still asks
+  "what if" (`eval gating --preroll` always passes one, default 0).
+- A rep found in the backlog gets, as the time it finished for the cue delay, the arrival time
+  of the frame that completed it, so `cue_shown.latency_ms` includes the wait for the gate.
+
+Alternatives: (1) one detector, held frames first in a burst: the video would freeze for about
+2 s exactly when the first rep is on screen. (2) one detector in VIDEO mode for both: MediaPipe
+needs rising timestamps and tracks from frame to frame, so frames out of order would break the
+tracking of the live picture. (3) the second detector in a background thread: no dip in frame
+rate, but the pipeline is not thread-safe and the order of events would depend on timing; a
+per-frame budget is deterministic and testable. (4) run pose on every frame and gate only the
+counting: no buffer needed, but it gives up the saving the project claims. (5) keep the held
+frames smaller (downscaled or JPEG): less memory, but the second detector would see a different
+picture than the first, or the idle loop would pay for encoding; about 330 MB for 4 s of
+1280×720 frames is acceptable on the demo laptop.
+
+Consequences: 24 new tests (`tests/test_session_preroll.py`, plus replay, Bench and CLI tests);
+a real `formcoach bench --fake --preroll 4` run and a run of two real MediaPipe graphs through
+the session worked on Linux. **Not verified:** frame rate and catch-up time with a camera and a
+person on the demo laptop (three detections per frame while catching up; on the development
+machine a step took about 33 ms then against 12 ms, on frames without a person), and the gain
+on real sets. `docs/howto/bench.md` §9 has the check. Until that is done the demo command stays
+without `--preroll`, and the paper says the buffer's cost in the live application is not
+measured. In the frame log a buffered frame that was processed has `gate` true, as in the
+replay (ADR-0045), although the gate was closed when it arrived; the `gate_open` event keeps
+the gate's real time. The fake Bench shows no gain: its watch opens 1 s after its person
+starts, early enough that no rep is lost without the buffer.

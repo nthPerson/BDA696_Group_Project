@@ -207,12 +207,35 @@ class FakeScene:
                 self._active_since = t
         else:
             self._active_since = None
+        return self._landmarks(t, self._active_since)
+
+    def late_detector(self) -> Callable[[object, int], tuple[np.ndarray, np.ndarray]]:
+        """A second, independent detector for frames looked at after they arrived (the live
+        session's frame buffer, ``LiveSession(detect_preroll=…)``): the same figure, but
+        whether it exercises at ``t_ms`` is decided by the schedule at that frame time (frame
+        time is seconds since :meth:`frames` started), not at the clock's "now". Feed it frames
+        in time order."""
+        active_since: float | None = None
+
+        def detect(_frame, t_ms: int) -> tuple[np.ndarray, np.ndarray]:
+            nonlocal active_since
+            t = t_ms / 1000.0
+            if self.schedule(t):
+                if active_since is None:
+                    active_since = t
+            else:
+                active_since = None
+            return self._landmarks(t, active_since)
+
+        return detect
+
+    def _landmarks(self, t: float, active_since: float | None) -> tuple[np.ndarray, np.ndarray]:
+        """The figure at frame time ``t`` (s), exercising since ``active_since`` (``None``:
+        standing still)."""
         joint, rest, far = _MOTION[self.exercise]
         deg = rest
-        if self._active_since is not None:
-            deg = curl_deg(
-                t, period_s=self.period_s, top=far, bottom=rest, phase_s=self._active_since
-            )
+        if active_since is not None:
+            deg = curl_deg(t, period_s=self.period_s, top=far, bottom=rest, phase_s=active_since)
         left_deg = right_deg = _STAND_ELBOW
         knee_deg = _STAND_KNEE
         if joint == "elbow":

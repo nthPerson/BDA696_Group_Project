@@ -209,7 +209,9 @@ public 30-second fixture out, so the table is our takes only. `--preroll 0 --pre
 every gate twice: as the live app ran (no buffer), and with the 4 s frame buffer that the
 held-out benchmark chose (`reports/gating_heldout.md`), where the frames from just before the
 gate opened are processed too. The takes hold the pose of every frame, so the buffer needs no
-new recording; the live app itself has no buffer.
+new recording. Record the pilot with the live buffer off (the default); the Bench can switch one
+on (`docs/howto/bench.md` §4), and the table's `preroll_s` column, not the take, says which
+buffer a row was replayed with.
 
 In `reports/gating_pilot.md` read the last table, "All sessions together": per gate and buffer
 length, `frames_processed_pct` and, against always-on, `reps_same_pct`, `reps_missed`,

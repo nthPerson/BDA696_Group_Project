@@ -30,11 +30,15 @@ frame. ``energy``, ``laptop``, ``device``: recomputed from ``imu.parquet`` with
 way :func:`formcoach.app.pipeline.run_pipeline` merges them (frames after the last sample are
 skipped). A take without IMU samples supports only ``recorded`` and ``always_on``.
 
-**Frame buffer.** ``preroll_s`` > 0 asks what the take would have given with a buffer in front
-of the pipeline (the live session has none): frames that arrive while the gate is closed are
-held for that many seconds and processed first when the gate opens; held frames that age out are
-skipped. It works with every gate, ``recorded`` included (the wearable's gate as it was live).
-The take holds the landmarks of every frame, so nothing has to be estimated again.
+**Frame buffer.** With a buffer of ``preroll_s`` seconds in front of the pipeline, frames that
+arrive while the gate is closed are held for that long and processed first when the gate opens;
+held frames that age out are skipped. This is what the live session does when its
+``gate.preroll_s`` is above 0 (:mod:`formcoach.app.session`), and a take records that setting
+(``meta["overrides"]``, the rules document's ``gate.preroll_s`` and the take's
+``params_changed`` events). ``preroll_s=None``, the default, replays the take with the buffer
+it ran with, changes included, so it still replays to the live counts. A number asks "what
+if": that buffer for the whole take, 0 for none, with every gate (``recorded`` included). The
+take holds the landmarks of every frame, so nothing has to be estimated again.
 """
 
 from __future__ import annotations
@@ -54,6 +58,8 @@ from formcoach.app.pipeline import Pipeline, PipelineResult, frame_gate_summary
 from formcoach.app.session import (
     MAX_BUFFER_FRAMES,
     MIN_RANGE_KEY,
+    PREROLL_KEY,
+    PREROLL_MAX_FRAMES,
     REP_PAD_S,
     pose_frame_from_detection,
 )
@@ -215,6 +221,36 @@ def _take_rules(
     return overrides.engine(), start_range, changes
 
 
+def _take_preroll(meta: dict, events: pd.DataFrame) -> tuple[float, list[tuple[float, float]]]:
+    """The frame buffer the live session ran the take with: its length in seconds at the take's
+    start (``meta["overrides"]``, else the rules document's ``gate.preroll_s``, else 0) and the
+    later changes as ``(take-clock s, seconds)``, from the take's ``params_changed`` events (a
+    reset goes back to the rules document's value)."""
+
+    def seconds(value, fallback: float) -> float:
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return fallback
+        return max(v, 0.0) if v == v else fallback
+
+    doc = meta.get("rules_doc")
+    gate = doc.get("gate") if isinstance(doc, dict) else None
+    default = seconds(gate.get("preroll_s") if isinstance(gate, dict) else None, 0.0)
+    overrides = meta.get("overrides")
+    start = seconds(overrides.get(PREROLL_KEY) if isinstance(overrides, dict) else None, default)
+    changes: list[tuple[float, float]] = []
+    changed = events[events["kind"] == "params_changed"].sort_values("t", kind="stable")
+    for t, raw in zip(changed["t"], changed["payload"], strict=True):
+        payload = json.loads(raw)
+        key = payload.get("key")
+        if key is None:
+            changes.append((float(t), default))
+        elif key == PREROLL_KEY:
+            changes.append((float(t), seconds(payload.get("value"), default)))
+    return start, changes
+
+
 def _pose_frame(seq: PoseSequence, i: int, t: float):
     """Frame ``i`` of a take's ``pose.parquet`` as the live session built it from the detector
     output (:func:`formcoach.app.session.pose_frame_from_detection`), at time ``t`` (s)."""
@@ -231,14 +267,15 @@ def replay_as_recorded(
     gate_kwargs: dict | None = None,
     out_dir: Path | None = None,
     on_event: Callable[[Event], None] | None = None,
-    preroll_s: float = 0.0,
+    preroll_s: float | None = None,
 ) -> PipelineResult:
     """Replay the take in ``session`` through a pipeline built as the live session built it
     (see the module doc). ``gate`` is one of :data:`REPLAY_GATES`; ``gate_kwargs`` go to
     :func:`formcoach.app.gate.make_gate` for a recomputed gate. ``rules`` replaces the take's
     rules and overrides. ``on_event`` sees every event as it is logged (take clock). With
     ``out_dir``, ``events.parquet``, ``frames.parquet`` and ``session.json`` are written there.
-    ``preroll_s`` (seconds, default 0: none) is the frame buffer of the module doc; buffered
+    ``preroll_s`` is the frame buffer of the module doc in seconds: ``None`` (default) the one
+    the take ran with, a number that length for the whole take (0: none); buffered
     frames that get processed count in ``frames_processed``, and a rep found in them can start
     and end before the ``gate_open`` event: with a buffer the events are in the order they were
     produced, not sorted by time (the frame log stays in time order).
@@ -309,11 +346,25 @@ def replay_as_recorded(
             rep_shift[id(rep)] = float(shift[i])
 
     held: deque[int] = deque()  # frames waiting in the buffer (indices); empty without one
+    if preroll_s is None:
+        preroll, preroll_changes = _take_preroll(meta, events)
+    else:
+        preroll, preroll_changes = max(float(preroll_s), 0.0), []
+
+    def set_preroll(i: int) -> None:
+        """The buffer changes due by frame ``i`` (live: commands run before the frame). Held
+        frames the new length no longer covers are skipped, as the live session does."""
+        nonlocal preroll
+        while preroll_changes and preroll_changes[0][0] <= t_take[i] + 1e-6:
+            preroll = preroll_changes.pop(0)[1]
+            while held and (preroll <= 0 or t_src[held[0]] < t_src[i] - preroll):
+                skip(held.popleft())
 
     def hold(i: int) -> None:
-        """Frame ``i`` arrived with the gate closed: keep it, skip what is now too old."""
+        """Frame ``i`` arrived with the gate closed: keep it, skip what is now too old (on the
+        frame clock, the one the live session compares)."""
         held.append(i)
-        while t_take[held[0]] < t_take[i] - preroll_s:
+        while t_src[held[0]] < t_src[i] - preroll or len(held) > PREROLL_MAX_FRAMES:
             skip(held.popleft())
 
     def skip(j: int) -> None:
@@ -329,8 +380,9 @@ def replay_as_recorded(
     if g is None:
         recorded = frames["gate_state"].to_numpy(dtype=bool)
         for i in range(n):
+            set_preroll(i)
             open_i = bool(recorded[i]) if gate == RECORDED else True
-            if preroll_s <= 0:
+            if preroll <= 0:
                 feed(i, open_i)
             elif open_i:
                 if not sink.gate_open:
@@ -358,7 +410,8 @@ def replay_as_recorded(
             if sink.gate_open and not was_open:
                 flush()
             while i < n and t_take[i] <= t_imu[k]:
-                if preroll_s <= 0 or sink.gate_open:
+                set_preroll(i)
+                if preroll <= 0 or sink.gate_open:
                     feed(i)
                 else:
                     hold(i)

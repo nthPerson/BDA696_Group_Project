@@ -44,6 +44,23 @@ Capture (Bench design §7; :mod:`formcoach.app.capture`): :meth:`~LiveSession.st
 While recording, pose runs on **every** frame (counting still follows the gate) and every
 snapshot, IMU batch and event goes into the take; nothing is written before Keep.
 
+**Frame buffer** (``gate.preroll_s`` seconds, a tuning parameter; 0, the default, is off and
+leaves the loop exactly as it is without one). While the gate is closed the session keeps the
+last ``preroll_s`` seconds of frames instead of dropping them. When the gate opens they go
+through the pipeline first, in time order, so the start of a set is not lost to the gate's
+reaction time (ADR-0041 measured what that costs: most missed reps are the first of a set).
+Frames whose pose already ran (every frame while a take records) go through at once. Frames
+without pose need ``detect_preroll``, a second detector, and are worked off at most
+``preroll_catchup`` detections per :meth:`LiveSession.step`, so the loop keeps its frame rate
+and the picture stays live while the counters catch up; without ``detect_preroll`` they are
+logged as skipped. Everything the pipeline sees goes through one ordered work list (gate
+changes, frames, skips), so its events and frame log stay in time order and a take replays to
+the same counts (:func:`formcoach.app.replay_recorded.replay_as_recorded` reads the setting
+from the take). During a catch-up the counters, totals and ``completed`` reps of a snapshot
+are those of the frames worked off so far, behind the picture by the backlog; the time a rep
+finished (for the cue delay) is the arrival time of the frame that completed it, so the delay
+includes the catch-up. ``idle`` has no pipeline and no buffer.
+
 **Controls during a capture** (the one rule; each control's ``Raises`` follows it): changing the
 exercise and resetting the counters are refused (``RuntimeError``) from the countdown until the
 take is kept or discarded, since a take is one set of one exercise with counts from zero;
@@ -100,6 +117,10 @@ FAULT_FLASH_S = 0.8  # firmware fault flash (ui.cpp): a newer LED command cancel
 LOG_MAX_EVENTS = 10_000  # events the log holds with keep_log=False (the newest)
 
 MIN_RANGE_KEY = "seg.min_range_deg"
+PREROLL_KEY = "gate.preroll_s"  # the frame buffer's length in seconds (0: off)
+PREROLL_CATCHUP = 2  # buffered frames without pose that one step may run the second detector on
+PREROLL_MAX_FRAMES = 300  # frames the buffer holds at most, whatever the frame rate
+PREROLL_MAX_BYTES = 768 * 2**20  # and bytes of camera pictures (1280×720: 277 frames)
 # tuning keys that set the energy gate, and the set_energy_gate argument each one sets
 ENERGY_GATE_KEYS = {
     "gate.energy_threshold": "threshold",
@@ -133,6 +154,19 @@ def pose_frame_from_detection(
         MEDIAPIPE33,
         img,
     )
+
+
+@dataclass(slots=True)
+class _Buffered:
+    """One frame on its way to the pipeline through the frame buffer: the source's ``index``,
+    ``t`` (s, frame clock), ``t_mono`` (s, session clock, when it arrived), the raw BGR
+    ``frame`` (kept only until pose has run) and ``pf``, the pose result once there is one."""
+
+    index: int
+    t: float
+    t_mono: float
+    frame: np.ndarray | None
+    pf: PoseFrame | None
 
 
 @dataclass(slots=True)
@@ -203,6 +237,8 @@ class LiveSession:
         rules_name: str | None = None,
         now: Callable[[], datetime] = datetime.now,
         keep_log: bool = True,
+        detect_preroll: DetectFn | None = None,
+        preroll_catchup: int = PREROLL_CATCHUP,
     ):
         """``exercise``: one of :data:`EXERCISES`. ``detect(frame_bgr, t_ms)``
         returns ``(image_landmarks (33, 4), world_landmarks (33, 3))`` or ``(None, None)``;
@@ -218,7 +254,11 @@ class LiveSession:
         event and frame row (``run_live`` writes it at the end); with ``False`` it holds only the
         last :data:`LOG_MAX_EVENTS` events and no frame rows (its frame counts still cover the
         whole session), so a session that runs for hours stays small. A capture keeps its own
-        rows either way.
+        rows either way. ``detect_preroll``: a second detector (same signature as ``detect``,
+        its own strictly increasing ``t_ms``) for frames the frame buffer kept without pose;
+        ``preroll_catchup``: how many of those one step may run it on (see "Frame buffer" in
+        the module doc). The buffer's length is :attr:`preroll_s` (s): the rules file's
+        ``gate.preroll_s`` (0 when absent), changed with ``set_param("gate.preroll_s", …)``.
 
         :attr:`capture_context` is what front ends know about the setup and a kept take records
         in ``meta.json``: ``model``, ``camera``, ``firmware``, ``device``, ``kit``, ``source``
@@ -261,6 +301,15 @@ class LiveSession:
         self._manual_gate = False  # the "manual" source's state: closed until set
         self._energy = EnergyGate()  # shadow gate, fed from the board's samples
         self._last_ms = -1
+        # the frame buffer (module doc): frames waiting while the gate is closed, and the
+        # ordered work list the pipeline is fed from ("open"/"close"/"skip" with a time in
+        # seconds, or "frame" with a _Buffered)
+        self.detect_preroll = detect_preroll
+        self.preroll_catchup = max(int(preroll_catchup), 1)
+        self.preroll_s = self.overrides.default(PREROLL_KEY) if self.overrides is not None else 0.0
+        self._held: deque[_Buffered] = deque()
+        self._work: deque[tuple[str, float | _Buffered]] = deque()
+        self._preroll_ms = -1  # the second detector's last t_ms
         self._stamps: deque[float] = deque(maxlen=FPS_WINDOW)
         self._fault_led_at: float | None = None  # when LED_FAULT was last sent (clock seconds)
         self._t_first: float | None = None
@@ -296,6 +345,7 @@ class LiveSession:
         log, rules (with the tuning overrides) and rep settings, continuing the session's gate
         state and segments."""
         self._rep_mono.clear()  # rep ids start again at 0
+        self._discard_buffer()  # frames from before the swap belong to the old counters
         if exercise == "idle":
             return None
         pipe = Pipeline(
@@ -508,9 +558,11 @@ class LiveSession:
     def set_param(self, key: str, value: float) -> None:
         """Set one tuning parameter (keys and ranges: :mod:`formcoach.app.tuning`); ``value``
         is clamped to its range. A ``rule.*`` key swaps the pipeline's rules engine and
-        re-judges every rep the pipeline holds (both arms) from its stored metrics; a
-        ``gate.*`` key retunes the energy gate (:meth:`set_energy_gate`);
-        ``seg.min_range_deg`` sets the rep counter's minimum range. Emits ``params_changed``
+        re-judges every rep the pipeline holds (both arms) from its stored metrics;
+        ``gate.energy_threshold``, ``gate.on_windows`` and ``gate.off_windows`` retune the
+        energy gate (:meth:`set_energy_gate`); ``gate.preroll_s`` sets the frame buffer's length
+        in seconds (0: off; module doc); ``seg.min_range_deg`` sets the rep counter's minimum
+        range. Emits ``params_changed``
         ``{key, value, values}`` (the value applied and every override now in force), then,
         for a rule key, ``rejudged`` ``{totals, reps: [{arm, rep_id, faults}]}``.
 
@@ -533,15 +585,17 @@ class LiveSession:
             self.set_energy_gate(**{arg: value if arg == "threshold" else int(value)})
         elif key == MIN_RANGE_KEY and self.pipeline is not None:
             self.pipeline.set_min_range(value)
+        elif key == PREROLL_KEY:
+            self._set_preroll(value)
         self.emit("params_changed", key=key, value=value, values=overrides.values)
         if key.startswith("rule."):
             self._emit_rejudged()
 
     def reset_params(self) -> None:
         """Drop every tuning override: the base rules engine judges again (every rep is
-        re-judged), the energy gate and the rep counter's minimum range go back to the rules
-        file's values. Emits ``params_changed`` ``{key: None, value: None, values: {}}`` and
-        ``rejudged`` (see :meth:`set_param`).
+        re-judged), the energy gate, the frame buffer and the rep counter's minimum range go
+        back to the rules file's values. Emits ``params_changed`` ``{key: None, value: None,
+        values: {}}`` and ``rejudged`` (see :meth:`set_param`).
 
         Raises:
             RuntimeError: the session has no rules (``overrides`` is ``None``).
@@ -556,8 +610,40 @@ class LiveSession:
         )
         if self.pipeline is not None:
             self.pipeline.set_min_range(overrides.default(MIN_RANGE_KEY))
+        self._set_preroll(overrides.default(PREROLL_KEY))
         self.emit("params_changed", key=None, value=None, values=overrides.values)
         self._emit_rejudged()
+
+    def _set_preroll(self, seconds: float) -> None:
+        """Make the frame buffer ``seconds`` long from the next frame on (0: off). Frames it
+        holds that the new length no longer covers are logged as skipped, in order (measured
+        from the latest frame, which is the one being processed when the change came through
+        :meth:`call`). A ``detect_preroll`` with a ``prepare()`` method has it called when the
+        buffer goes on, so a detector built on first use is ready before the gate opens."""
+        seconds = max(float(seconds), 0.0)
+        prepare = getattr(self.detect_preroll, "prepare", None)
+        if seconds > 0 and prepare is not None and self.pipeline is not None:
+            prepare()
+        self.preroll_s = seconds
+        now = self._t_last if self._t_last is not None else 0.0
+        while self._held and (seconds <= 0 or self._held[0].t < now - seconds):
+            self._work.append(("skip", self._held.popleft().t))
+
+    def _discard_buffer(self) -> None:
+        """Empty the frame buffer without processing anything: every frame it still holds is
+        logged as skipped (in order, on the pipeline about to be replaced), so the frame log
+        keeps one row per frame."""
+        old = getattr(self, "pipeline", None)
+        if old is not None:
+            for kind, x in self._work:
+                if kind == "frame":
+                    old.skip_frame(x.t)
+                elif kind == "skip":
+                    old.skip_frame(x)
+            for h in self._held:
+                old.skip_frame(h.t)
+        self._work.clear()
+        self._held.clear()
 
     def _require_overrides(self) -> Overrides:
         if self.overrides is None:
@@ -766,12 +852,15 @@ class LiveSession:
             return self._manual_gate
         return bool(gates[self.gate_source])  # device/energy; None (no board) is closed
 
-    def _apply_gate(self, gate: bool, t: float) -> None:
+    def _apply_gate(self, gate: bool, t: float, *, buffered: bool = False) -> None:
         """Give the pipeline this frame's gate (it emits ``gate_open``/``gate_close``); without
         one (``idle``) the session emits them. Keeps the session's own copy of the gate and its
-        segments in step, for the next pipeline and for :meth:`finish`."""
+        segments in step, for the next pipeline and for :meth:`finish`. ``buffered``: the frame
+        buffer is in use, and the pipeline gets its gate changes through the work list, in
+        order with the frames (:meth:`_enqueue`)."""
         if self.pipeline is not None:
-            self.pipeline.set_gate(gate, t)
+            if not buffered:
+                self.pipeline.set_gate(gate, t)
         elif gate != self._gate:
             self.emit("gate_open" if gate else "gate_close", t)
         if gate == self._gate:
@@ -824,12 +913,76 @@ class LiveSession:
             }
         return out
 
+    def _enqueue(self, item: _Buffered, gate: bool, was_open: bool) -> None:
+        """Put this frame on its way to the pipeline (frame buffer in use). ``gate`` is its
+        gate, ``was_open`` the previous frame's. An open frame joins the work list, behind an
+        ``open`` marker and the held frames when the gate has just opened. A closed frame is
+        held; held frames older than :attr:`preroll_s` (or beyond :data:`PREROLL_MAX_FRAMES`,
+        or :data:`PREROLL_MAX_BYTES` of pictures at this frame's size) become ``skip``
+        entries. The work list stays in time order throughout."""
+        work = self._work
+        held = self._held
+        if gate:
+            if not was_open:
+                work.append(("open", item.t))
+                work.extend(("frame", h) for h in held)
+                held.clear()
+            work.append(("frame", item))
+            return
+        if was_open:
+            work.append(("close", item.t))
+        if self.preroll_s <= 0:  # switched off, only the backlog is being worked off
+            work.append(("skip", item.t))
+            return
+        held.append(item)
+        limit = PREROLL_MAX_FRAMES
+        if item.frame is not None and item.frame.nbytes > 0:
+            limit = min(limit, max(PREROLL_MAX_BYTES // item.frame.nbytes, 1))
+        while held[0].t < item.t - self.preroll_s or len(held) > limit:
+            work.append(("skip", held.popleft().t))
+
+    def _drain(self, budget: int | None) -> list[RepMetrics]:
+        """Feed the pipeline from the work list, in order, and return the reps this completed.
+        A frame without pose costs one run of ``detect_preroll``; after ``budget`` of them the
+        rest waits for the next step (``None``: no detection at all, such frames are logged as
+        skipped, as they are without ``detect_preroll``)."""
+        pipe = self.pipeline
+        work = self._work
+        completed: list[RepMetrics] = []
+        while work:
+            kind, x = work[0]
+            if kind == "frame":
+                if x.pf is None and (self.detect_preroll is None or budget is None):
+                    pipe.skip_frame(x.t)
+                    work.popleft()
+                    continue
+                if x.pf is None:
+                    if budget <= 0:
+                        break
+                    budget -= 1
+                    t_ms = max(int(x.t * 1000), self._preroll_ms + 1)
+                    self._preroll_ms = t_ms
+                    img, world = self.detect_preroll(x.frame, t_ms)
+                    x.pf = pose_frame_from_detection(x.index, x.t, img, world)
+                    x.frame = None
+                reps = pipe.on_frame(x.pf)
+                for rep in reps:  # finished when its frame arrived: the cue delay counts the wait
+                    self._rep_mono[(rep.arm, rep.rep_id)] = x.t_mono
+                completed.extend(reps)
+            elif kind == "skip":
+                pipe.skip_frame(x)
+            else:
+                pipe.set_gate(kind == "open", x)
+            work.popleft()
+        return completed
+
     def step(self, index: int, t: float, frame: np.ndarray | None) -> Snapshot:
         """Process one frame: run queued calls, poll the board (samples go to ``on_imu``
         listeners and the energy gate), choose the gate, run pose and the pipeline when it is
-        open, send the LED command for reps finished here, then publish and return the
-        :class:`Snapshot`. ``index`` is the source's frame index, ``t`` seconds on its clock,
-        ``frame`` BGR. Exceptions from ``detect`` propagate; the frame is still counted.
+        open (through the frame buffer when ``preroll_s`` > 0, see the module doc), send the LED
+        command for reps finished here, then publish and return the :class:`Snapshot`.
+        ``index`` is the source's frame index, ``t`` seconds on its clock, ``frame`` BGR.
+        Exceptions from ``detect`` propagate; the frame is still counted.
 
         During a capture: a countdown that has run out starts recording on this frame; while
         recording, pose runs whatever the gate, and the samples, the snapshot and the events
@@ -857,9 +1010,12 @@ class LiveSession:
                 self._dispatch("imu", samples)
         gates = self._read_gates()
         gate = self._choose_gate(gates)
-        self._apply_gate(gate, t)
-
         pipe = self.pipeline
+        # the frame buffer is in use: on, or still working off what it held when it went off
+        buffered = pipe is not None and (self.preroll_s > 0 or bool(self._work))
+        was_open = self._gate
+        self._apply_gate(gate, t, buffered=buffered)
+
         img = world = None
         pf = None
         completed: list[RepMetrics] = []
@@ -868,19 +1024,25 @@ class LiveSession:
             self._last_ms = t_ms
             img, world = self.detect(frame, t_ms)
             pf = pose_frame_from_detection(index, t, img, world)
-        if gate:
+        if buffered:
+            self._enqueue(_Buffered(index, t, t_mono, frame if pf is None else None, pf),
+                          gate, was_open)  # fmt: skip
+            completed = self._drain(self.preroll_catchup)
+        elif gate:
             if pipe is not None:
                 completed = pipe.on_frame(pf)
             else:
                 self.log.frame(t, True, True)
+            for rep in completed:
+                self._rep_mono[(rep.arm, rep.rep_id)] = t_mono
         elif pipe is not None:
             pipe.skip_frame(t)
         else:
             self.log.frame(t, False, False)
-        for rep in completed:
-            self._rep_mono[(rep.arm, rep.rep_id)] = t_mono
         if completed:
             self._send_led(completed)
+        # whether the pipeline's latest frame is this one (not while it works off a backlog)
+        current = gate and not self._work
 
         found = pf is not None and pf.valid
         fps = 0.0
@@ -888,7 +1050,7 @@ class LiveSession:
             fps = (len(self._stamps) - 1) / (self._stamps[-1] - self._stamps[0])
         frame_angles = None
         if found:  # a frame the pipeline did not process: on the session's own vertical estimate
-            if pipe is not None and gate:
+            if pipe is not None and current:
                 frame_angles = pipe.last_frame_angles
             else:
                 frame_angles = frame_joint_angles(pf, self._own_up)
@@ -934,12 +1096,19 @@ class LiveSession:
         clock) and ``duration_s`` (first to last frame, s) added in that order. The reps and
         totals are the current pipeline's (since the last exercise change or counter reset); the
         events and frame counts cover the whole session. For ``idle`` the same summary keys are
-        built from the session's log, with no reps and ``arms`` ``{}``."""
+        built from the session's log, with no reps and ``arms`` ``{}``. Frames still in the
+        frame buffer are closed off first: those with pose are processed, the others logged as
+        skipped."""
         if self._t_first is not None and self._t_last is not None:
             duration = self._t_last - self._t_first
         else:
             duration = 0.0
         if self.pipeline is not None:
+            # what the frame buffer still holds: frames with pose go through, the rest are
+            # logged as skipped (no detection at the end of a run)
+            self._drain(None)
+            while self._held:
+                self.pipeline.skip_frame(self._held.popleft().t)
             result = self.pipeline.finish(compute_imu=False, end_t=self._t_last)
         else:
             result = self._idle_result()
