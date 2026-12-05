@@ -30,17 +30,17 @@ Working weeks run late September → early December 2026. Robert confirmed the l
 - [ ] Build session: 5 + 1 units assembled, flashed, registered in `docs/devices.md`; wiring guide with photos
 - [~] Firmware v1.1 written, compiles in CI, not yet flashed; `record --source serial|ble` written, untested on hardware; `demo --source ble` not wired (see `docs/assembly-day.md`)
 - [~] Keras 1D-CNN gate trained on RecoFit + MM-Fit; LOSO vs RF; int8 export; in the firmware build · [ ] deployed; on-device latency/RAM/flash measured (Checkpoint 5)
-- [x] `rules.yaml` v1 for four exercises; rules unit tests; `eval rules` on MM-Fit
+- [x] `rules.yaml` v1 for four exercises; rules unit tests; `eval rules` on MM-Fit; thresholds calibrated and judged on held-out subjects (`eval rules-heldout`, ADR-0042)
 - [ ] End-to-end demo: wearable → gate → pose → rules → overlay + LED; 30-second demo video (not made yet). Progress: first run with a real kit, `demo --camera 0 --board ble` on Windows, 2026-11-18; the FormCoach Bench coach page (`docs/howto/bench.md`) is built but not yet hardware-verified
 - [~] `docs/report/draft.md` written 2026-11-12 from the outline and `reports/`; team fills the `[TODO]`s, `[TBD]` measurements still to run → **First Draft**
 
 ### Phase 3 — Validation, ablations, benchmark, freeze (Oct 28 – Nov 17)
 
-- [ ] Team validation recordings (~1 h) per `docs/04-datasets.md` §6; `eval transfer` (recording tool built: Bench capture, `docs/recording-protocol.md` rewritten for it; not yet piloted on a kit; `eval transfer` still a stub)
-- [~] `eval gating` (always-on / energy / laptop done on the replay fixture) · [ ] device gate on recorded sessions
+- [ ] Team validation recordings: reduced to a one-person pilot (`docs/howto/pilot-recording.md`, 2026-12-04; not yet recorded). `eval transfer` built and tested on synthetic takes (ADR-0043); it needs the pilot takes
+- [x] Gated vs always-on on whole MM-Fit workouts with held-out subjects: `eval gating-heldout` → `reports/gating_heldout.md` (2026-12-04, ADR-0041) · [ ] device gate on our own takes (`eval gating --gate device`, needs the pilot)
 - [ ] `eval pose-ablation` (Lite / Full / Heavy; YOLO11n-pose optional)
-- [ ] `eval latency`, `eval device`, battery test (Bench takes record the cue latency per rep; no `eval latency` table yet; battery: K5 ran > 30 min of active use on one charge, 2026-12-01, a lower bound, not run to empty)
-- [ ] **Go/no-go on the vision path (~Nov 3)**: if rep segmentation agreement or rule validity is unacceptable, switch to the fallback in `docs/02-system-design.md` §9
+- [~] `eval latency` and `eval pose-cost` built (ADR-0043), tables need the pilot takes and one run on the laptop; `eval device` done; battery test (battery: K5 ran > 30 min of active use on one charge, 2026-12-01, a lower bound, not run to empty)
+- [x] **Go/no-go on the vision path (~Nov 3)**: **go**, recorded late on 2026-12-04 (ADR-0040); the fallback in `docs/02-system-design.md` §9 is not built
 - [ ] Feature freeze ~Nov 10; `make eval` regenerates every table and figure
 - [ ] Streamlit session dashboard v1: superseded by the Bench's review page (ADR-0035); not started. Dockerfile for the replay path
 - [~] `docs/slides/outline.md` written 2026-12-04 (plan, slide content, demo script; four PENDING items); deck not built yet → **Final Presentation Slides**
