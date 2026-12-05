@@ -9,6 +9,40 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-04 — Final presentation plan and slide outline (Claude Code with Robert)
+
+### What changed
+- **`docs/slides/outline.md`** is the plan for the Dec 9 talk: decisions, five speaking slots,
+  14 slides with on-slide text, talking points and the `reports/` source of every number, the
+  3-minute demo script and checklists, a fact sheet and likely questions for every speaker.
+  No deck yet; Robert gives the signal.
+- Decisions (Robert, 2026-12-02 and 12-04): the story is the working system; slides follow the
+  assignment's order with the system diagram as the anchor; 12 min of slides, then a 3-min live
+  demo on the Bench coach page after the conclusions, all inside the 15 minutes; no names on
+  sections (two technical slots, three plain-language ones).
+- **Due dates confirmed** and entered in `docs/05-roadmap.md` §1: slide PDF Dec 7, presentation
+  Dec 9, final report Dec 11.
+
+### Next
+- Robert's other session: Bench on a real kit and webcam (the demo has no other path), gating on
+  full MM-Fit workouts with the CNN gate, held-out evaluation of calibrated rules, team
+  recordings. Each is tagged `PENDING-…` in the outline with fallback wording.
+- When those land: replace the tagged cells, then build the deck from the outline.
+- **Everyone:** read `docs/slides/outline.md` §3 (slots) and §7 (six facts, likely questions),
+  and tell Robert which slot you want.
+
+### Open questions
+- Who takes each slot; who lifts, narrates and keeps time in the demo.
+- Record a backup clip of the coach page, or Bench with no fallback?
+- Deck tool: `.pptx` in `docs/slides/` assumed; not confirmed.
+- No ADR was added for the presentation decisions (the outline's §1 holds them), to avoid an
+  ADR-number clash with the session working in parallel.
+
+### Blockers
+- The Bench has not run on hardware; the live demo depends on it before Dec 7.
+
+---
+
 ## 2026-12-01 — K5 battery result; docs follow-up to fw 1.1.2 (Claude Code with Robert)
 
 ### What changed

@@ -1,6 +1,6 @@
 # 05 — Roadmap, milestones, roles, definition of done
 
-Working weeks run late September → early December 2026. Course deliverable due dates are **TBD per syllabus** — Robert fills in the table below; until then plan by phase windows. The final presentation is expected on December 2 or 9.
+Working weeks run late September → early December 2026. Robert confirmed the last three due dates on 2026-12-02: slides Dec 7, presentation Dec 9, report Dec 11.
 
 ## 1. Course deliverables
 
@@ -9,9 +9,9 @@ Working weeks run late September → early December 2026. Course deliverable due
 | Pitch Presentation | done (late Sep) | `docs/pitch/` (slides + PDF, archived) |
 | Written Report Outline | 2026-10-28 (Canvas PDF, group leader submits) | `reports/` baseline tables + `docs/report/outline.md` |
 | First Draft | ____ (drafted 2026-11-12; `[TODO]`/`[TBD]` items open) | `docs/report/draft-short.md` (submitted version) cut from `docs/report/draft.md` (full) + `reports/` |
-| Final Presentation Slides | ____ | `docs/slides/` |
-| Final Written Report | ____ | `docs/report/final.md` (+ export to .docx/.pdf) |
-| Final Presentation | Dec 2 or 9 | live demo + slides |
+| Final Presentation Slides | 2026-12-07 (Canvas PDF, group leader submits) | `docs/slides/outline.md` (plan and content) → deck in `docs/slides/` |
+| Final Written Report | 2026-12-11 | `docs/report/final.md` (+ export to .docx/.pdf) |
+| Final Presentation | 2026-12-09 (15 min: 12 min slides + 3 min live demo on the Bench coach page) | slides + live demo |
 
 ## 2. Phases
 
@@ -43,7 +43,7 @@ Working weeks run late September → early December 2026. Course deliverable due
 - [ ] **Go/no-go on the vision path (~Nov 3)**: if rep segmentation agreement or rule validity is unacceptable, switch to the fallback in `docs/02-system-design.md` §9
 - [ ] Feature freeze ~Nov 10; `make eval` regenerates every table and figure
 - [ ] Streamlit session dashboard v1: superseded by the Bench's review page (ADR-0035); not started. Dockerfile for the replay path
-- [ ] `docs/slides/` → **Final Presentation Slides**
+- [~] `docs/slides/outline.md` written 2026-12-04 (plan, slide content, demo script; four PENDING items); deck not built yet → **Final Presentation Slides**
 
 ### Phase 4 — Report, video, presentation (Nov 18 – Dec 9)
 
