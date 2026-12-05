@@ -57,6 +57,13 @@ described in `docs/howto/bench.md`.
 
 WSL2 has no camera and no Bluetooth, so the recording runs on native Windows.
 
+**Run `uv` in this folder from PowerShell only, never from a WSL shell** (a path like
+`/mnt/c/Users/...`). `uv` keeps one environment per clone, in `.venv`, and builds it for the
+system it runs on: one `uv run` from WSL replaces the Windows environment with a Linux one that
+has none of the extras, and PowerShell then cannot remove it (`failed to remove file
+...\.venv\lib64: Access is denied`). The fix is in "If something goes wrong" below. The WSL
+steps of Part 9 belong in a separate clone inside WSL (under `~`), not in this folder.
+
 - [ ] Update the clone and install what the Bench needs:
 
   ```powershell
@@ -315,6 +322,8 @@ Anything that did not behave as written:
 
 | Symptom | What to do |
 |---|---|
+| PowerShell: `failed to remove file ...\.venv\lib64: Access is denied` | `uv` was run in this folder from WSL and left a Linux environment. In a WSL shell: `rm -rf /mnt/c/Users/<you>/<path-to-clone>/.venv`. Then in PowerShell run the `uv sync …` line of Part 1 again (the pose model in `models/` is kept) |
+| WSL: `formcoach bench needs the bench extra` in the Windows folder | the same cause: do not run the Bench from WSL (no camera, no Bluetooth). Fix as in the row above and use PowerShell |
 | `cannot serve on 127.0.0.1:8010` | another Bench is running: stop it, or add `--http-port 8011` |
 | No camera, or a black one | try `--camera 1`; check Windows camera permissions; close Teams and Zoom |
 | Kit not in the scan list | one Bluetooth client per kit: close the BLE viewer and any other `formcoach`; switch the kit off and on |
