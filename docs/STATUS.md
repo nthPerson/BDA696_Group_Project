@@ -9,6 +9,45 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — The frame buffer can be evaluated on our own takes; pilot table is its own report (Claude Code with Robert)
+
+PR #28 (entry below) is merged. This entry is **PR #30** (`feat/eval-gating-preroll`; first
+opened as #29, which GitHub closed when #28's branch was deleted). It is based on PR #27
+(Christian's `eval rules` report naming, second entry below), whose conflicts with `main` after
+#28 were resolved by merging `main` into it (both sides kept; ADR-0044 stays #27's).
+
+### What changed
+- **`formcoach eval gating --preroll SECONDS` (ADR-0045).** The headline of the held-out
+  benchmark uses a 4 s frame buffer; until now only that benchmark could replay with one, so
+  the pilot on our own wearable would have had nothing to compare with it. The buffer now lives
+  in `formcoach.app.pipeline.run_pipeline(preroll_s=…)` and in
+  `replay_recorded.replay_as_recorded(preroll_s=…)`; the benchmark calls the same code (224
+  committed benchmark rows reproduced exactly). A Bench take holds the pose of every frame, so
+  a take can be replayed with a buffer without recording anything again.
+- `eval gating` also gained `--team` (takes only, no fixture), `--out`, the gate `recorded`
+  (a take's own gate, frame by frame) and a table "All sessions together".
+- `make eval-pilot` now writes `reports/gating_pilot.md` (`--team --preroll 0 --preroll 4`);
+  `reports/gating.md` stays the fixture's table. `docs/howto/pilot-recording.md` §8 and the
+  paper's Table 10b placeholder follow.
+- `make lint test`: ruff clean, 601 Python tests and 109 JS tests pass; the replay demo runs.
+
+### Next
+- **Robert:** merge PR #27, then PR #30 (both target `main`; #30 contains #27's commits, so
+  merging #30 alone also lands #27). Then the pilot (`docs/howto/pilot-recording.md`); in WSL, `make eval-pilot` and fill the
+  seven `[TBD]`s of the paper.
+- **Robert decides:** build the frame buffer into the live session or present it as evaluated
+  in replay (ADR-0041, ADR-0045). The pilot table will show what it would have given.
+- Everything else as in the entry below (biographies, slides `PENDING-…` cells, the 50 Hz
+  fixture follow-up).
+
+### Open questions
+- Is a statement on AI-assisted development required in the final report? (still open)
+
+### Blockers
+- None for the software. The paper's `[TBD]`s wait on the pilot recording.
+
+---
+
 ## 2026-12-04 — Main claim tested on held-out subjects; held-out rules; pilot kit; go/no-go recorded (Claude Code with Robert)
 
 Triggered by the instructor's feedback on the first draft (2026-12-01): test gating on longer

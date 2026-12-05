@@ -742,6 +742,7 @@ def run_pipeline(
     side: str = "both",
     rep_config: dict | None = None,
     view: str = "frontal",
+    preroll_s: float = 0.0,
 ) -> PipelineResult:
     """Run IMU + pose through gate → angles → reps → rules; returns events and counts.
 
@@ -749,6 +750,15 @@ def run_pipeline(
     ``view`` = ``frontal`` (enables ``requires: frontal_view`` rules) or ``side``. Thin wrapper
     around :class:`Pipeline` that merges ``imu`` and ``frames`` by time, the way replay always
     has: every IMU sample updates the gate, every pending pose frame up to that time is fed in.
+
+    ``preroll_s`` > 0 (seconds) models a frame buffer in front of the pipeline: frames that
+    arrive while the gate is closed are held for that long, and when the gate opens the held
+    ones are processed first (and count as processed), so the start of a set is not lost to the
+    gate's reaction time. Held frames that age out are skipped. The live app has no such buffer;
+    ``0`` is the pipeline as the demo runs it. The ``gate_open`` event keeps the time the gate
+    opened, so reps found in buffered frames can start and end before it: with a buffer the
+    events are in the order they were produced, not sorted by time (the frame log stays in
+    time order).
     """
     pipe = Pipeline(
         exercise=exercise, gate=gate, rules=rules, log=log, on_event=on_event,
@@ -756,12 +766,24 @@ def run_pipeline(
     )  # fmt: skip
     frame_iter = iter(frames)
     pending = next(frame_iter, None)
+    held: deque[PoseFrame] = deque()  # stays empty without a buffer
     for s in imu.iter_samples():
+        was_open = pipe.gate_open
         pipe.on_imu(s)
+        if pipe.gate_open and not was_open:
+            while held:
+                pipe.on_frame(held.popleft())
         while pending is not None and pending.t <= s.t:
-            pipe.on_frame(pending)
+            if preroll_s <= 0 or pipe.gate_open:
+                pipe.on_frame(pending)
+            else:
+                held.append(pending)
+                while held[0].t < pending.t - preroll_s:
+                    pipe.skip_frame(held.popleft().t)
             pending = next(frame_iter, None)
     imu.close()
+    while held:  # the gate never opened again
+        pipe.skip_frame(held.popleft().t)
     # trailing frames after the last IMU sample are skipped (no gate information)
     while pending is not None:
         pipe.skip_frame(pending.t)
@@ -809,15 +831,17 @@ def run_replay(
     side: str = "both",
     view: str = "frontal",
     as_recorded: bool | None = None,
+    preroll_s: float = 0.0,
 ) -> PipelineResult:
     """Replay a session directory through the pipeline; writes events/frames/session.json to
     ``out_dir`` when given. ``side``/``view`` default to the session's ``meta.json`` values.
 
     ``as_recorded`` (``None``: whether ``session`` is a Bench take) hands the session to
     :func:`formcoach.app.replay_recorded.replay_as_recorded` with ``gate`` (default
-    ``"recorded"``), ``rules``, ``gate_kwargs``, ``out_dir`` and ``on_event``; ``exercise``,
-    ``headless``, ``speed``, ``side`` and ``view`` do not apply there. Otherwise ``gate``
-    defaults to ``"always_on"``.
+    ``"recorded"``), ``rules``, ``gate_kwargs``, ``out_dir``, ``on_event`` and ``preroll_s``;
+    ``exercise``, ``headless``, ``speed``, ``side`` and ``view`` do not apply there. Otherwise
+    ``gate`` defaults to ``"always_on"``. ``preroll_s`` (seconds, default 0: none) is the frame
+    buffer of :func:`run_pipeline`.
 
     Raises:
         ValueError: ``gate="recorded"`` for a session that is not replayed as recorded.
@@ -830,7 +854,7 @@ def run_replay(
     if as_recorded:
         return replay_recorded.replay_as_recorded(
             session, gate=gate or replay_recorded.RECORDED, rules=rules,
-            gate_kwargs=gate_kwargs, out_dir=out_dir, on_event=on_event,
+            gate_kwargs=gate_kwargs, out_dir=out_dir, on_event=on_event, preroll_s=preroll_s,
         )  # fmt: skip
     if gate == replay_recorded.RECORDED:
         raise ValueError(f"gate 'recorded' needs a Bench take replayed as recorded: {session}")
@@ -849,8 +873,9 @@ def run_replay(
         prev = on_event
         on_event = lambda e: (overlay.on_event(e), prev(e) if prev else None)  # noqa: E731
     result = run_pipeline(
-        src, frames, exercise=exercise, gate=g, rules=rules, log=log, on_event=on_event
-    )
+        src, frames, exercise=exercise, gate=g, rules=rules, log=log, on_event=on_event,
+        preroll_s=preroll_s,
+    )  # fmt: skip
     result.summary["session"] = str(session)
     result.summary["meta"] = src.meta
     if out_dir is not None:

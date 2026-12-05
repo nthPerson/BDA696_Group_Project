@@ -553,8 +553,11 @@ def eval_rules_heldout(
 @eval_app.command("gating")
 def eval_gating(
     gate: Annotated[
-        list[Gate] | None,
-        typer.Option(help="Gates to benchmark (default always_on, energy, laptop)."),
+        list[ReplayGate] | None,
+        typer.Option(
+            help="Gates to benchmark (default always_on, energy, laptop). `recorded` is a "
+            "Bench take's own gate, frame by frame."
+        ),
     ] = None,
     session: Annotated[
         list[Path] | None,
@@ -566,22 +569,47 @@ def eval_gating(
             help="Rules for every session (default: a Bench take's own rules, else rules.yaml)."
         ),
     ] = None,
+    preroll: Annotated[
+        list[float] | None,
+        typer.Option(
+            help="Frame buffer in seconds, repeatable (e.g. --preroll 0 --preroll 4): frames "
+            "from just before the gate opened are processed too. Replay only. Default: none."
+        ),
+    ] = None,
+    team: Annotated[
+        bool,
+        typer.Option("--team", help="Only the takes under data/team/ (leave the fixture out)."),
+    ] = False,
+    out: Annotated[Path | None, typer.Option(help="Report (default reports/gating.md).")] = None,
 ) -> None:
-    """Gated vs always-on: frames processed, CPU %, wall time, identical events check."""
+    """Gated vs always-on: frames processed, CPU %, wall time, identical events check, and
+    each rep paired with the always-on rep it overlaps -> reports/gating.md."""
     from formcoach.eval import gating
     from formcoach.io.recorder import TEAM_ROOT
     from formcoach.io.replay import FIXTURE_SESSION
 
+    if team and session:
+        console.print("[bold red]--team and --session contradict each other; pick one[/]")
+        raise typer.Exit(2)
     gates = tuple(g.value for g in gate) if gate else ("always_on", "energy", "laptop")
-    team = sorted(
+    takes = sorted(
         p
         for p in TEAM_ROOT.glob("*/*")
         if (p / "imu.parquet").exists() and (p / "pose.parquet").exists()
     )
-    sessions = session or [FIXTURE_SESSION, *team]
-    table = gating.evaluate(sessions, gates=gates, out=gating.DEFAULT_OUT, rules_path=rules)
+    if team and not takes and not session:
+        console.print(
+            f"[bold red]no takes under {TEAM_ROOT}[/] (record them with the Bench: "
+            "docs/howto/pilot-recording.md)"
+        )
+        raise typer.Exit(1)
+    sessions = session or ([] if team else [FIXTURE_SESSION]) + takes
+    path = out or gating.DEFAULT_OUT
+    table = gating.evaluate(
+        sessions, gates=gates, out=path, rules_path=rules, prerolls=tuple(preroll or (0.0,))
+    )
     console.print(table.to_string(index=False))
-    console.print(f"[green]wrote[/] {gating.DEFAULT_OUT}")
+    console.print(f"[green]wrote[/] {path}")
 
 
 @eval_app.command("gating-heldout")

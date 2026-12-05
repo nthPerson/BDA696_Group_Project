@@ -29,11 +29,18 @@ frame. ``energy``, ``laptop``, ``device``: recomputed from ``imu.parquet`` with
 :func:`formcoach.app.gate.make_gate`, the samples merged with the frames by take-clock time the
 way :func:`formcoach.app.pipeline.run_pipeline` merges them (frames after the last sample are
 skipped). A take without IMU samples supports only ``recorded`` and ``always_on``.
+
+**Frame buffer.** ``preroll_s`` > 0 asks what the take would have given with a buffer in front
+of the pipeline (the live session has none): frames that arrive while the gate is closed are
+held for that many seconds and processed first when the gate opens; held frames that age out are
+skipped. It works with every gate, ``recorded`` included (the wearable's gate as it was live).
+The take holds the landmarks of every frame, so nothing has to be estimated again.
 """
 
 from __future__ import annotations
 
 import json
+from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -103,6 +110,11 @@ class _GateOnly:
         self._since: float | None = None
         self._segments: list[tuple[float, float]] = []
         self._last_imu_t: float | None = None
+
+    @property
+    def gate_open(self) -> bool:
+        """Current gate state (as :attr:`Pipeline.gate_open`)."""
+        return self.gate_state
 
     def on_imu(self, s: SISample, t: float) -> None:
         self._last_imu_t = s.t
@@ -219,12 +231,17 @@ def replay_as_recorded(
     gate_kwargs: dict | None = None,
     out_dir: Path | None = None,
     on_event: Callable[[Event], None] | None = None,
+    preroll_s: float = 0.0,
 ) -> PipelineResult:
     """Replay the take in ``session`` through a pipeline built as the live session built it
     (see the module doc). ``gate`` is one of :data:`REPLAY_GATES`; ``gate_kwargs`` go to
     :func:`formcoach.app.gate.make_gate` for a recomputed gate. ``rules`` replaces the take's
     rules and overrides. ``on_event`` sees every event as it is logged (take clock). With
     ``out_dir``, ``events.parquet``, ``frames.parquet`` and ``session.json`` are written there.
+    ``preroll_s`` (seconds, default 0: none) is the frame buffer of the module doc; buffered
+    frames that get processed count in ``frames_processed``, and a rep found in them can start
+    and end before the ``gate_open`` event: with a buffer the events are in the order they were
+    produced, not sorted by time (the frame log stays in time order).
 
     The summary is :meth:`Pipeline.finish`'s without the IMU cross-check (``arms`` holds the
     per-arm totals; ``{}`` for ``idle``, which counts nothing) plus ``as_recorded`` (True),
@@ -291,11 +308,40 @@ def replay_as_recorded(
         for rep in sink.on_frame(_pose_frame(seq, i, t_src[i])):
             rep_shift[id(rep)] = float(shift[i])
 
+    held: deque[int] = deque()  # frames waiting in the buffer (indices); empty without one
+
+    def hold(i: int) -> None:
+        """Frame ``i`` arrived with the gate closed: keep it, skip what is now too old."""
+        held.append(i)
+        while t_take[held[0]] < t_take[i] - preroll_s:
+            skip(held.popleft())
+
+    def skip(j: int) -> None:
+        log.shift = float(shift[j])
+        sink.skip_frame(t_src[j])
+
+    def flush() -> None:
+        """The gate has just opened: the buffered frames go through first."""
+        while held:
+            feed(held.popleft())
+
     n = len(frames)
     if g is None:
         recorded = frames["gate_state"].to_numpy(dtype=bool)
         for i in range(n):
-            feed(i, bool(recorded[i]) if gate == RECORDED else True)
+            open_i = bool(recorded[i]) if gate == RECORDED else True
+            if preroll_s <= 0:
+                feed(i, open_i)
+            elif open_i:
+                if not sink.gate_open:
+                    log.shift = float(shift[i])
+                    sink.set_gate(True, t_src[i])
+                    flush()
+                feed(i)
+            else:
+                log.shift = float(shift[i])
+                sink.set_gate(False, t_src[i])
+                hold(i)
     else:
         t_imu = imu["t"].to_numpy(dtype=np.float64)
         imu_shift = np.interp(t_imu, t_take, shift) if n else np.zeros_like(t_imu)
@@ -307,13 +353,22 @@ def replay_as_recorded(
             t_k = float(t_imu[k] - imu_shift[k])  # the sample's time on the frame clock
             s = SISample(t_k, *cols[k, 1:].tolist(), int(flags[k]), int(seqs[k]))
             log.shift = float(imu_shift[k])
+            was_open = sink.gate_open
             sink.on_imu(s, t_k)
+            if sink.gate_open and not was_open:
+                flush()
             while i < n and t_take[i] <= t_imu[k]:
-                feed(i)
+                if preroll_s <= 0 or sink.gate_open:
+                    feed(i)
+                else:
+                    hold(i)
                 i += 1
+        while held:  # the gate did not open again before the samples ended
+            skip(held.popleft())
         for j in range(i, n):  # after the last sample: no gate information
-            log.shift = float(shift[j])
-            sink.skip_frame(t_src[j])
+            skip(j)
+    while held:  # (recorded gate) it did not open again
+        skip(held.popleft())
 
     result = sink.finish(end_t=float(t_src[-1]) if n else None, compute_imu=False)
     result.reps = [
