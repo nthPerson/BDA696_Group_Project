@@ -56,10 +56,27 @@ it was read (below).
   `docs/devices.md` lists as K5 on 1.1.2. 1.1.2 only changes the Bluetooth name, so the data
   is not affected, but the registry and the kit disagree.
 
+### The second trial take (`20261205-212354`, same evening)
+- Passes everything Part 3 checks: 10 and 10 counted, no problems, 50.0 Hz, 0 dropped, clock
+  `envelope` with a residual of 2.5 ms, cue delay 47 ms median over 20 cues (the coach page was
+  visible). The kit reports firmware **1.1.2** and is labelled K5, so the firmware question of
+  the first take is closed.
+- It does not test the first rep: the gate opened 1.1 s into the take, 1.6 s before the first
+  curl began (he was still settling at the mark), and stayed open. All four replays give 20.
+- **`CURL_SWING` fired on all 20 reps of a slow, clean set.** `upper_arm_trunk_drift` read 35.1
+  to 42.5 degrees against the provisional webcam limit of 35 (first take: 29.0 to 38.8, 6 of
+  18 flagged). The limit sits inside this person's clean range. `elbow_drift_max`, the rule's
+  other condition, stayed at or below its limit (0.30 to 0.35 against 0.35).
+
 ### Next
-- **Robert:** carry on with Parts 4 to 9. Before the block takes: coach page open and
-  visible; say whether the trial reps swung; look at **Device health** for the firmware
-  version and set the kit label.
+- **Robert:** carry on with Parts 4 to 9, rules unchanged for the takes of Parts 5 and 6 (a
+  take can be judged again with other limits, and a cue on every rep gives the cue-delay table
+  more samples). In Part 5 stand still for the first 10 s so the gate is closed when set 1
+  starts.
+- **Before Part 7 (the demo rehearsal):** the swing limit has to move or the coach page shows
+  a cue on every clean rep. Starting value: `CURL_SWING: upper_arm_trunk_drift` at 48 in the
+  tuning panel, then the "choose the fault" step of Part 7. A limit chosen on one person's
+  takes and shown on the same person is a demo setting, not a result for the paper.
 - **After the block takes:** decide from them, not from this one take, whether the counter's
   first rep after a reset needs work before the demo (a warm-up rep after starting the Bench
   or resetting the counters avoids it meanwhile), and whether the swing threshold moves.
@@ -67,8 +84,9 @@ it was read (below).
   `data/team/S1/`. `make eval-pilot` reads every take there: Robert decides whether it stays.
 
 ### Open questions
-- Did the trial reps swing, or is `CURL_SWING` too sensitive for the webcam?
-- Which board is the kit with the address ending `BB:69`, and why does it report 1.1.1?
+- Where do deliberately swung curls read on `upper_arm_trunk_drift`? No take has them (the
+  Bench has no `swing` form label), so whether 48 still catches a swing is not known.
+- Why did the kit report 1.1.1 in the first take and 1.1.2 in the second (flashed in between)?
 - Does the 2026-11-18 take belong in the pilot tables?
 
 ### Blockers
