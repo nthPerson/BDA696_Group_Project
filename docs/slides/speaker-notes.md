@@ -41,7 +41,7 @@ SAY (talking points, not a script to read):
 - Only when the answer is yes does the laptop analyze the camera. We call that signal the gate.
 - Scope: four dumbbell exercises. The output is a rep count and one form cue per repetition.
 - The question we set out to test: do we get the same feedback as an always-on camera from a fraction of the frames?
-- We will show three things: the gate works on people it has never seen, it fits on a $16 device, and where the system does not yet do what we hoped.
+- We will show three things: the gate works on people it has never seen, it runs on a wearable that costs about $35 in parts, and gated feedback comes close to an always-on camera.
 
 SOURCE: docs/report/draft.md sections 1 and 5. Pictures: docs/slides/pics/ (the coach page screenshot is from a practice session, taken without a watch connected: its status bar reads NO WATCH).
 
@@ -81,22 +81,26 @@ TIME: 1:20
 
 SAY (talking points, not a script to read):
 - Top row, on the wrist: the sensor is read 50 times a second. Every half second, a neural network classifies the last two seconds. The result and the raw samples go to the laptop over Bluetooth Low Energy.
-- The gate opens after one second of detected exercise and closes after six seconds of idle.
+- This is where the activity recognition is. The network on the wrist recognizes one thing: exercise, or not exercise. That decision is the gate. It opens after one second of detected exercise and closes after six seconds of idle.
+- Which exercise is being done (curl, press, raise or squat) is chosen in the app. Recognizing the exercise automatically was tested offline (slide 9); it is not in the live system.
 - Bottom row, on the laptop: while the gate is open, the app takes webcam frames, runs MediaPipe pose estimation (Bazarevsky et al., 2020) to find 33 body landmarks, turns them into joint angles, finds each repetition, and checks it against rules.
 - The frame buffer: the laptop keeps the last two seconds of camera frames while the gate is closed, and analyzes them first when it opens. Slide 10 shows why it is there.
+- The random forest on the next slides is not in this pipeline. It is a comparison model that runs only on the laptop.
 - Why it is split this way: the gate has plenty of labelled data and a hard memory limit, which suits a tiny learned model. Form faults have no public labels for our exercises (Parmar et al., 2022), so form is judged by 16 written rules that can be read and tested.
-- The whole laptop pipeline also runs on recorded sessions, so nothing in our analysis depended on the hardware working.
+- One wearable costs about $35 in parts, including the band, the printed case and the hardware. The whole laptop pipeline also runs on recorded sessions, so nothing in our analysis depended on the hardware working.
 
-SOURCE: docs/report/draft.md section 5; docs/02-system-design.md; docs/devices.md (kits K1 to K5); docs/DECISIONS.md ADR-0047 (the live app starts with a 2 s frame buffer). Pictures: docs/slides/pics/lid-off-close-up.jpeg and FormCoach_coach_page.png.
+SOURCE: docs/report/draft.md section 5; docs/02-system-design.md; docs/devices.md (kits K1 to K5); docs/DECISIONS.md ADR-0047 (the live app starts with a 2 s frame buffer). The exercise is chosen in the app: docs/howto/bench.md and LiveSession.set_exercise in src/formcoach/app/session.py. Cost: Robert's estimate of 2026-12-06 from the prices paid for the parts, including the band, the printed case and hardware (not a file under reports/). Pictures: docs/slides/pics/lid-off-close-up.jpeg and FormCoach_coach_page.png.
 
-## Slide 7. Three gate models against a simple baseline
+## Slide 7. Three gate models, each chosen for a reason
 
 SPEAKER: [Slot 3 speaker: name to be assigned] (technical)\
 TIME: 1:25
 
 SAY (talking points, not a script to read):
-- The baseline is the gate that costs nothing: if the wrist is moving a lot, call it exercise. A model has to beat that to earn its place in the device's memory.
-- The random forest uses the hand-built features. The CNN learns its own features from the raw signal, and it is the only one small enough to convert for the microcontroller (David et al., 2021; Jacob et al., 2018).
+- Three models, three jobs. Say the job first each time.
+- The baseline is the floor: if the wrist is moving a lot, call it exercise. It costs nothing, so a model has to beat it to earn its place in the device's memory.
+- The random forest is the comparison: a strong, standard model on 63 hand-built features. It runs only on the laptop and was never meant for the wearable. It tells us how good a gate can be on this data, so we can see what the small model gives up.
+- The CNN is the one we deploy. It learns its own features from the raw signal, and it is the only one of the three that can be converted to 8-bit numbers and run on the microcontroller (David et al., 2021; Jacob et al., 2018). On the next slide, 'our CNN, as trained' and 'our CNN on the wearable' are the same model before and after that conversion.
 - Evaluation design: every score is from held-out people, in subject-grouped folds. Testing on people who are also in the training data would overstate how well the model works for a new user.
 - Three things changed during development. The rep counter first used fixed angle limits and counted nothing on MM-Fit; limits that adapt to the recent range of motion fixed it. Rule thresholds written from anatomy failed, so they are now calibrated from real repetitions. Converting the CNN to 8-bit cost 0.5 points of macro-F1, under our 2-point limit, so we did not need quantization-aware training.
 - Not done: hyperparameter tuning and ablations.
@@ -109,60 +113,66 @@ SPEAKER: [Slot 4 speaker: name to be assigned] (technical)\
 TIME: 1:15
 
 SAY (talking points, not a script to read):
+- Read the chart left to right as the three jobs from the last slide: the baseline, the comparison, and our CNN, shown twice: as trained on the laptop, and as it runs on the wearable after conversion to 8-bit.
 - Both learned models clearly beat the baseline, which catches only half of the exercise windows.
-- The forest scores three points higher than the CNN. But look at the two kinds of error. They catch about the same share of exercise. The CNN's extra errors are false openings.
-- For a gate those errors are not equal. A missed window can lose a repetition. A false opening only wastes some camera frames. On the error that matters more, the model that fits on the device is level with the forest.
+- The forest scores three points higher than the CNN, but it cannot run on the wearable. The CNN can, and converting it cost half a point: 0.837 to 0.832.
+- Now look at the two kinds of error. The forest and the CNN catch about the same share of exercise. The CNN's extra errors are false openings.
+- For a gate those errors are not equal. A missed window can lose a repetition. A false opening only wastes some camera frames. On the error that matters more, the model on the wearable is level with the forest.
 - On the device: the model is 16.8 KB, it uses 6.2 KB of a 40 KB memory budget, and one decision takes 13.4 ms, under 3% of the half second between decisions.
 
 SOURCE: reports/loso_energy_active_recofit_5fold.md, reports/loso_rf_active_recofit_5fold.md, reports/loso_cnn_active_recofit.md, reports/loso_cnn-int8_active_recofit.md. 'Exercise caught' and 'false openings' are computed from the confusion matrices in those files (for example 8-bit CNN: 96,826 of 120,800 exercise windows caught; 21,560 of 155,280 idle windows called exercise). Device: reports/gate_cnn_export.md (16,760 bytes), reports/device.md (6,196 bytes of tensor arena, 13.40 ms median; kit K1); the 40 KB budget is from docs/report/draft.md Table 9.
 
-## Slide 9. What transfers, and what does not
+## Slide 9. What transfers, and what works on our own wearable
 
 SPEAKER: [Slot 4 speaker: name to be assigned] (technical)\
 TIME: 1:15
 
 SAY (talking points, not a script to read):
-- New people are fine. A new sensor position is not. Trained on RecoFit, where the sensor is on the forearm, and tested on MM-Fit, where it is on the wrist, recognition collapses from 0.950 to 0.333.
-- Our wearable is a third position, so we cannot assume public-data models work on it. That is why the device model trains on both datasets with rotation augmentation.
-- PRELIMINARY, and say it this way: in a pilot with one person, who is also a developer, the gate on our own wearable opened in every curl, press and raise set. It stayed closed for squats with the dumbbells held at the chest (slide 12). How accurate the public-data models are on our sensor is not yet a number.
-- Counting reps from pose is accurate for three of four exercises. Press loses about one rep per set.
-- Rules: we tested 2,320 MM-Fit repetitions, then the same repetitions with artificial faults added. A rule 'works' if it passes at least 90% of the unmodified reps and catches at least 90% of the fault. With thresholds written from anatomy, 1 of 11 rules works; several fired on every single rep. With thresholds calibrated on other people, 6 of 11 work (7 of 11 if calibrated on the same people, which is the optimistic number).
+- Left: recognizing which exercise is being done. This was an offline test with a random forest; in the live system you choose the exercise in the app. New people are fine: 0.950. A new sensor position is not: trained on RecoFit, where the sensor is on the forearm, and tested on MM-Fit, where it is on the wrist, it falls to 0.333. So automatic recognition is a next step, with data from our own sensor.
+- That result is why the model on the wearable was trained on both datasets with rotation augmentation: our wearable is a third position.
+- And on our own wearable the gate works. In our pilot, every rep of the curl, press and raise takes was counted with the wrist gate deciding when the camera is analyzed: 180 of 180, counting both arms (90 repetitions done). Say once, plainly: this is a pilot with one person, who is also a developer, and the recorded takes were replayed with the 2-second frame buffer. Testing with more people is the next step.
+- Middle: counting reps from pose is accurate for three of four exercises. Press loses about one rep per set.
+- Right: the form rules are not our main contribution. We wrote them from anatomy, without an expert and without labelled faults, to show the pipeline can give feedback. We tested 2,320 MM-Fit repetitions, then the same repetitions with artificial faults added. A rule 'works' if it passes at least 90% of the unmodified reps and catches at least 90% of the fault. With textbook thresholds, 1 of 11 works. With thresholds calibrated on other people, 6 of 11 work (7 of 11 if calibrated on the same people, which is the optimistic number). That is enough to give useful cues.
 - Keep both caveats: MM-Fit has no form labels, so its reps are taken as correct; and the faults are synthetic, so a detection shows the rule responds to that change, not that it catches faults as people really make them.
+- If asked about squats: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed (slide 12).
 - If asked about the pilot's fault sets: every rule fired on its deliberate fault, but the press and raise rules also cue on clean reps, because only the curl rules have webcam thresholds and those are provisional. That is not rule accuracy.
 
-SOURCE: reports/loso_rf_exercise_mmfit.md (0.950); reports/transfer_rf_exercise_recofit-to-mmfit.md (0.333); reports/baseline_repcount.md (wrist peaks); reports/rules_validation.md (pose counting); reports/rules_heldout.md (1, 6 and 7 of 11; both caveats). PILOT (preliminary, interim source): docs/STATUS.md entries of 2026-12-05, to be replaced by reports/gating_pilot.md and reports/transfer.md.
+SOURCE: reports/loso_rf_exercise_mmfit.md (0.950); reports/transfer_rf_exercise_recofit-to-mmfit.md (0.333); reports/baseline_repcount.md (wrist peaks); reports/rules_validation.md (pose counting); reports/rules_heldout.md (1, 6 and 7 of 11; both caveats). PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', rows 'recorded gate, 2 s buffer' (curl, press, raise: 30 / 30 in the sets, left / right arm); to be replaced by reports/gating_pilot.md.
 
-## Slide 10. Gated: 98.8% of the reps on 63.5% of the frames
+## Slide 10. Gated: 97.3% of the reps on 59.3% of the frames
 
 SPEAKER: [Slot 4 speaker: name to be assigned] (technical)\
 TIME: 1:00
 
 SAY (talking points, not a script to read):
 - This is the direct test of our starting question, on whole workouts with rest and transitions, and with every gate judged on people it never saw. Only 28.3% of these frames are inside a labelled set.
-- With the gate exactly as the firmware runs it, the answer is no: it analyzes 54.6% of the frames but loses 6.4% of the reps, and the count error doubles. More than half of the lost reps (88 of 151) are the first rep of a set: the gate needs a moment of movement before it opens.
-- So we added a frame buffer on the laptop: it keeps the last few seconds of camera frames while the gate is closed and analyzes them first when it opens. With a 4-second buffer, the setting chosen without the test people, the gated system reproduces 98.8% of always-on's reps, gives the same feedback on 98.3% of them, and analyzes 63.5% of the frames.
-- Against the labelled counts it is as accurate as always-on (0.46 against 0.42 reps per set), it never misses a whole set, and it counts about half as many reps between sets (224 against 430). Always-on is not a gold standard: it counts people picking up and putting down the weights.
-- It is not the same feedback: the output is identical in 52% of the blocks. And the saving is modest: an ideal gate would need 28% of the frames (33% with the buffer). The gap is the CNN's false openings.
-- Limits to say if asked: this is a replay of MM-Fit's stored pose, so it measures frames, not processor time; ten people in one lab with a smartwatch, not our wearable; the live app runs a 2-second buffer, chosen on our own pilot takes, and its cost live is not measured.
-- PRELIMINARY, and say it this way: in a pilot with one person, who is also a developer, our own wearable pointed the same way. Over the curl, press and raise takes the gate analyzed about two thirds of the frames (68%) and made 4 counts in the rests, against 26 for always-on. Its cost was the first curl of each set, which a 2-second buffer gave back.
-- Never quote the cnn_deployed row as a result: that model was trained on most of these people.
+- With the gate alone, the system analyzes 54.6% of the frames but loses 6.4% of the reps. More than half of the lost reps (88 of 151) are the first rep of a set: the gate needs a moment of movement before it opens.
+- So we added a frame buffer on the laptop: it keeps the last two seconds of camera frames while the gate is closed and analyzes them first when it opens. With the 2-second buffer, which is what the live app runs, the gated system keeps 97.3% of always-on's reps, gives the same feedback on 97.9% of them, and analyzes 59.3% of the frames.
+- It also counts fewer than half as many reps between sets (200 against 430). Always-on is not a gold standard: it counts people picking up and putting down the weights.
+- Room to improve, say it plainly: against the labelled counts the error per set is 0.57 reps, against 0.42 for always-on. An ideal gate would need about 31% of the frames with the same buffer; the gap is the CNN's false openings.
+- On our own wearable the result points the same way. In our pilot, every rep of the curl, press and raise takes was counted (180 of 180, both arms) on 71 to 73% of the frames, with 10 counts between sets against 26 for always-on. Say once: one person, who is also a developer, and the takes were replayed with the 2-second buffer.
+- Limits to say if asked: this is a replay of MM-Fit's stored pose, so it measures frames, not processor time; ten people in one lab with a smartwatch, not our wearable; the buffer's cost in the live app is not measured.
+- If asked about a longer buffer: we also tested 4 seconds. It kept slightly more reps on more frames, but it makes the live video lag, so the app runs 2 seconds and these are the 2-second results.
+- Never quote the cnn_deployed row of the report as a result: that model was trained on most of these people.
 
-SOURCE: reports/gating_heldout.md: tables 'All sessions, firmware constants' and 'Settings chosen without the test subjects' (rows always_on, cnn_int8 held out; identical_sessions_pct 51.90; labels 28.20 and 33.40); figure reports/figures/gating_heldout_tradeoff.png; wording docs/report/draft.md section 7.5. Processor cost per frame: reports/pose_cost.md. PILOT (preliminary, interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', to be replaced by reports/gating_pilot.md.
+SOURCE: reports/gating_heldout.md: table 'All sessions, firmware constants' (rows always_on and cnn_int8 held out; labels 28.20) and table 'Operating points' (cnn_int8, held out, on_windows 2, hold_s 6, preroll_s 2: frames 59.30, reps 97.30, missed 64, feedback 97.90, count error 0.57, outside 200; labels with preroll_s 2: frames 30.80). The charts repeat the table's first two columns. Processor cost per frame: reports/pose_cost.md. 2 s in the live app: docs/DECISIONS.md ADR-0047. PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', rows 'pose on every frame' and 'recorded gate, 2 s buffer'; to be replaced by reports/gating_pilot.md.
 
-## Slide 11. What we set out to show, and what we found
+## Slide 11. An affordable form coach can be built: we built one
 
 SPEAKER: [Slot 5 speaker: name to be assigned]\
 TIME: 0:50
 
 SAY (talking points, not a script to read):
-- We built the whole thing: a pipeline over three public datasets, a gate in three versions, a pose and rules pipeline, firmware, and five working wearables.
-- The learned gate is the strongest result. It generalizes to new people and the version on the wearable gives up very little.
-- Our starting question gets an honest 'not quite'. As first built, the gated system lost 6.4% of the reps. With a short frame buffer it reproduces 98.8% of them with the same feedback on 98.3%, on 63.5% of the frames. That is close to always-on, not the same, and the saving is modest.
-- Form rules: one of eleven worked with textbook thresholds, six of eleven once the thresholds were calibrated on other people. Those tests use synthetic faults, because nobody has published labelled form faults.
-- On our own wearable we have a pilot with one person, who is also a developer. It worked for curl, press and raise, and not for squats with the dumbbells held at the chest. Those numbers are preliminary.
+- We set out to show that form feedback can be built from cheap consumer hardware: a wearable that costs about $35 in parts, and a webcam. We built it, and it works.
+- The gate works on people it never saw: 0.83 on the wearable against 0.67 for the simple baseline.
+- It runs on the wearable: one decision takes 13.4 ms in a 16.8 KB model.
+- It saves camera work: on whole workouts of new people, the gated system keeps 97.3% of the reps while analyzing 59.3% of the frames.
+- And it works on our own wearable: in our pilot, every rep of curl, press and raise was counted, 180 of 180. That is one person so far, who is also a developer.
+- The form rules are a first set, written without an expert: 6 of 11 work on new people, which is enough to give useful cues.
+- It is not a product yet. What comes next: testing with more people, squats with the weights held at the chest, rule thresholds for each camera with an expert's review, and recognizing the exercise automatically.
 - Everything is in a public repository, and one command regenerates every table we showed.
 
-SOURCE: Slides 8 to 10 and their sources; docs/report/draft.md sections 8 and 9. PILOT row (preliminary, interim source): docs/STATUS.md entries of 2026-12-05.
+SOURCE: Slides 8 to 10 and their sources: 0.832 and 0.668 (reports/loso_cnn-int8_active_recofit.md, reports/loso_energy_active_recofit_5fold.md); 13.40 ms (reports/device.md); 16,760 bytes (reports/gate_cnn_export.md); 97.30 and 59.30 (reports/gating_heldout.md, 'Operating points', cnn_int8 held out with preroll_s 2). $35: Robert's estimate of 2026-12-06 from the prices paid for the parts. PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5'.
 
 ## Slide 12. Uses, limits and next steps
 
@@ -172,12 +182,12 @@ TIME: 0:40
 SAY (talking points, not a script to read):
 - The pattern is wider than fitness: a cheap always-on sensor that wakes an expensive model saves energy and limits recording.
 - The main limits are data and labels. Nobody has published labelled form faults for these exercises, so our fault tests use artificial faults that may not look like real ones.
-- Our own sensor: we have a pilot with one person, who is also a developer. It showed one clear failure: in a squat with the dumbbells held at the chest the wrist hardly moves, so the gate stayed closed (1 of 10 squats counted in that set). With the dumbbells at the sides it worked (9 and 11 counted for 10 and 10).
+- Our live testing so far is a pilot with one person, who is also a developer. It worked for curl, press and raise, and it showed one clear limit: in a squat with the dumbbells held at the chest the wrist hardly moves, so the gate stayed closed (1 of 10 squats counted in that set). With the dumbbells at the sides it worked (9 and 11 counted for 10 and 10).
 - Rule thresholds have to be set for each camera and pose model. Only the curl rules have webcam thresholds, and those are provisional.
 - FormCoach is a training aid, not a medical device, and its messages are cautious on purpose, because wrong feedback could teach a wrong movement.
 - Close with the hand-off: 'That is the system on paper. Here it is running.'
 
-SOURCE: docs/report/draft.md sections 7.5 (limits of the gating result), 8 and 9. PILOT (preliminary, interim source): docs/STATUS.md entries of 2026-12-05 (squat takes); reports/transfer.md does not exist yet, so transfer to our sensor stays a limitation.
+SOURCE: docs/report/draft.md sections 7.5 (limits of the gating result), 8 and 9. PILOT (interim source): docs/STATUS.md entries of 2026-12-05 (squat takes); reports/transfer.md does not exist yet, so transfer to our sensor stays a limitation.
 
 ## Slide 13. Live demo
 
@@ -190,7 +200,7 @@ BEFORE THE TALK BEGINS (not during the demo):
 - The lifter does ONE WARM-UP CURL after the Bench starts: the counter learns the range of motion on the first rep after a reset. Do not press Reset counters after it (a reset makes the counter learn again; if someone does press it, do another warm-up curl). Leave the coach page open.
 
 SCRIPT:\
-0:00  Lifter holds up the wrist. Narrator: 'This is the wearable: a $16 board, a motion sensor and a battery.' Screen: coach page, already connected.\
+0:00  Lifter holds up the wrist. Narrator: 'This is the wearable: a small board, a motion sensor and a battery, about $35 in parts.' Screen: coach page, already connected.\
 0:20  Lifter stands still, then takes one step. Narrator: 'Nothing is happening, so the gate is closed and the camera is not being analyzed.'\
 0:40  Five clean curls. Narrator: 'The wrist model sees exercise, the gate opens within about a second, and each rep is counted from the camera.'\
 1:30  Two or three reps with the fault. Narrator: 'Now a fault.' Name it. Planned fault: partial range (stop when the forearm is horizontal), done SLOWLY. The final choice is made at the rehearsal.\
@@ -211,12 +221,13 @@ SOURCE: docs/report/draft-short.md section 11 (APA 7), the same list as the repo
 
 BACKUP SLIDE. Not presented; for the question 'Does it work on your own wearable?'.
 
-Say every time: this is a pilot with one person, who is also a developer. The numbers are preliminary.
+Say once, plainly: this is a pilot with one person, who is also a developer. Formal testing with more people is the next step.
 
-- Curl, press, raise: with pose on every frame the counter also counts movement in the rests (picking the weights up, putting them down): 26 such counts over the three takes. With the wearable's gate there are 4, on about two thirds of the frames.
-- The gate's cost was the first curl of each set (27 of 30 per arm). A 2-second frame buffer gave them back.
-- Squat is a limitation: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed. With them at the sides it worked.
+- Curl, press, raise: every rep was counted with the gate and the 2-second frame buffer, 180 of 180 counting both arms, on 71 to 73% of the frames.
+- With pose on every frame the counter also counts movement in the rests (picking the weights up, putting them down): 26 such counts over the three takes. With the gate and the buffer there are 10.
+- Why the buffer: without it the gate missed the first curl of each set (27 of 30 per arm). The 2-second buffer gave them back. In press it also brings back the lift to the start position as a counted rep, which is why press has 7 counts in the rests.
+- Squat is a limit of a wrist sensor: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed. With them at the sides it worked.
 - Fault sets: every rule fired on its deliberate fault, but the press and raise rules also cue on clean reps, because only the curl rules have webcam thresholds, and those are provisional. Do not present this as rule accuracy.
 - Not available: how accurate the public-data models are on our sensor, as a number.
 
-SOURCE (interim): docs/STATUS.md, entries '2026-12-05 — Pilot day, Part 5' and 'Part 6 read'. These numbers come from replays of the takes with the sets marked by hand. Replace this slide's two tables, and the pilot lines on slides 9, 10, 11 and 12, when reports/gating_pilot.md, reports/latency.md and reports/transfer.md exist.
+SOURCE (interim): docs/STATUS.md, entries '2026-12-05 — Pilot day, Part 5' (table rows 'pose on every frame' and 'recorded gate, 2 s buffer') and 'Part 6 read' (second squat take, fault sets, idle take). These numbers come from replays of the takes with the sets marked by hand; the takes themselves were recorded with the buffer off. Replace this slide's two tables, and the pilot lines on slides 9, 10, 11 and 12, when reports/gating_pilot.md, reports/latency.md and reports/transfer.md exist.

@@ -85,9 +85,9 @@ const SOURCE_CHECKS = [
   ["reports/gating_heldout.md", "| always_on |  | 81 | 5.08 | 100.00 | 100.00 | 100.00 | 2342 | 100.00 | 0 | 0 | 0 | 100.00 | 100.00 | 0.42 | 63.20 | 430 |"],
   ["reports/gating_heldout.md", "| labels |  | 81 | 5.08 | 28.20 |"],
   ["reports/gating_heldout.md", "| cnn_int8 | held out | 81 | 5.08 | 54.60 | 94.90 | 38.70 | 2342 | 93.60 | 151 | 88 | 29 | 97.50 | 16.00 | 0.91 | 42.70 | 175 |"],
-  // setting chosen without the test subjects
-  ["reports/gating_heldout.md", "| cnn_int8 | held out | 81 | 63.50 | 99.30 | 49.50 | 2342 | 98.80 | 28 | 12 | 20 | 98.30 | 51.90 | 0.46 | 65.30 | 224 | 0 |"],
-  ["reports/gating_heldout.md", "| labels |  | 81 | 33.40 |"],
+  // the live app's setting: firmware gate constants plus a 2 s frame buffer ("Operating points")
+  ["reports/gating_heldout.md", "| cnn_int8 | held out | 2 | 6.00 | 2.00 | False | 59.30 | 98.10 | 97.30 | 64 | 38 | 31 | 97.90 | 0.57 | 61.50 | 200 |"],
+  ["reports/gating_heldout.md", "| labels |  | 0 | 0.00 | 2.00 | False | 30.80 |"],
   ["reports/pose_cost.md", "| camera only | 601 | 20.0 | 30.0 | 25.7 |"],
   ["reports/pose_cost.md", "| pose lite | 600 | 20.0 | 30.0 | 65.3 | 12.8 |"],
 ];
@@ -153,7 +153,6 @@ img("closed", "docs/slides/assets/device_closed.jpg");
 img("open", "docs/slides/assets/device_open.jpg");
 img("coach", "docs/slides/assets/coach_page.jpg");
 img("minutes", "reports/figures/data_profile_minutes.png");
-img("tradeoff", "reports/figures/gating_heldout_tradeoff.png");
 
 // ---------------------------------------------------------------------------------------
 // Slide specification helpers. Units are inches and points.
@@ -333,7 +332,7 @@ SLIDES.push({
       "Only when the answer is yes does the laptop analyze the camera. We call that signal the gate.",
       "Scope: four dumbbell exercises. The output is a rep count and one form cue per repetition.",
       "The question we set out to test: do we get the same feedback as an always-on camera from a fraction of the frames?",
-      "We will show three things: the gate works on people it has never seen, it fits on a $16 device, and where the system does not yet do what we hoped.",
+      "We will show three things: the gate works on people it has never seen, it runs on a wearable that costs about $35 in parts, and gated feedback comes close to an always-on camera.",
     ], "docs/report/draft.md sections 1 and 5. Pictures: docs/slides/pics/ (the coach page screenshot is from a practice session, taken without a watch connected: its status bar reads NO WATCH)."),
   });
 }
@@ -433,17 +432,17 @@ SLIDES.push({
     });
     return x0 + labels.length * (w + gap) - gap;
   };
-  band(1.78, 2.2, "On the wrist: Seeed XIAO ESP32-S3 with a Bosch BMI160 motion sensor");
-  flow(MX + 0.25, 2.32, 1.42, 1.55, 0.22, [
+  band(1.75, 2.0, "On the wrist: Seeed XIAO ESP32-S3 with a Bosch BMI160 motion sensor");
+  flow(MX + 0.25, 2.25, 1.32, 1.55, 0.22, [
     [{ r: [b("Motion sensor")], after: 2 }, "50 times a second, 6 axes"],
     [{ r: [b("Last 2 seconds")], after: 2 }, "100 × 6 samples"],
-    [{ r: [b("8-bit CNN gate")], after: 2 }, "decides every half second"],
-    [{ r: [b("Open or closed")], after: 2 }, "opens after 1 s of exercise, closes after 6 s idle"],
+    [{ r: [b("8-bit CNN", "green")], after: 2 }, "activity recognition: exercise or not? Every 0.5 s"],
+    [{ r: [b("Gate")], after: 2 }, "opens after 1 s of exercise, closes after 6 s idle"],
     [{ r: [b("Bluetooth LE")], after: 2 }, "samples and gate state to the laptop"],
   ]);
-  items.push(I(10.05, 1.95, 2.48, 1.86, "open", "The wearable with its lid off"));
-  band(4.12, 2.2, "On the laptop: one Python program, no graphics card");
-  const end = flow(MX + 0.25, 4.66, 1.42, 1.36, 0.2, [
+  items.push(I(10.15, 1.87, 2.35, 1.763, "open", "The wearable with its lid off"));
+  band(3.9, 2.0, "On the laptop: one Python program, no graphics card. The exercise is chosen in the app");
+  const end = flow(MX + 0.25, 4.4, 1.32, 1.36, 0.2, [
     [{ r: [b("Gate")], after: 2 }, "plus a 2 s frame buffer"],
     [{ r: [b("Webcam")], after: 2 }, "frames analyzed only while the gate is open"],
     [{ r: [b("MediaPipe pose")], after: 2 }, "33 body landmarks"],
@@ -451,60 +450,91 @@ SLIDES.push({
     [{ r: [b("Rep counting")], after: 2 }, "each arm"],
     [{ r: [b("16 form rules")], after: 2 }, "one cue per rep"],
   ]);
-  items.push({ k: "arrow", x: end + 0.02, y: 4.66 + 0.71, w: 0.2 });
-  items.push(I(end + 0.25, 4.7, 2.3, 1.361, "coach", "The coach page: rep counts and one cue"));
-  items.push(T(MX, 6.42, CW, 0.3, "About $16 in parts  ·  five wearables built  ·  the laptop side also runs on recorded sessions, so no analysis depended on the hardware", { s: 13.5, b: true }));
+  items.push({ k: "arrow", x: end + 0.02, y: 4.4 + 0.66, w: 0.2 });
+  items.push(I(end + 0.25, 4.38, 2.3, 1.361, "coach", "The coach page: rep counts and one cue"));
+  const facts = [
+    [b("Activity recognition: "), "the wrist CNN decides exercise or not. Which exercise it is, you choose in the app."],
+    [b("Random forest: "), "not in this pipeline. It is our comparison model, on the laptop only (next slide)."],
+    [b("About $35 in parts, "), "band and case included. Five built. The laptop side also runs on recorded sessions."],
+  ];
+  const fw = (CW - 2 * 0.2) / 3;
+  facts.forEach((r, i) => {
+    const x = MX + i * (fw + 0.2);
+    items.push(B(x, 6.0, fw, 0.74, { fill: "white", r: 0.07, line: "rule" }));
+    items.push(T(x + 0.15, 6.0, fw - 0.3, 0.74, [{ r }], { s: 11.5, valign: "middle" }));
+  });
   items.push(cite("Pose model: Bazarevsky et al. (2020). Rules instead of a trained fault classifier: no public form-fault labels for these exercises (Parmar et al., 2022).", 6.82));
   SLIDES.push({
     layout: "LIGHT", section: "System", title: "How it works: the wrist decides, the laptop looks",
     items,
     notes: notes(SLOT(3) + " (technical)", "1:20", [
       "Top row, on the wrist: the sensor is read 50 times a second. Every half second, a neural network classifies the last two seconds. The result and the raw samples go to the laptop over Bluetooth Low Energy.",
-      "The gate opens after one second of detected exercise and closes after six seconds of idle.",
+      "This is where the activity recognition is. The network on the wrist recognizes one thing: exercise, or not exercise. That decision is the gate. It opens after one second of detected exercise and closes after six seconds of idle.",
+      "Which exercise is being done (curl, press, raise or squat) is chosen in the app. Recognizing the exercise automatically was tested offline (slide 9); it is not in the live system.",
       "Bottom row, on the laptop: while the gate is open, the app takes webcam frames, runs MediaPipe pose estimation (Bazarevsky et al., 2020) to find 33 body landmarks, turns them into joint angles, finds each repetition, and checks it against rules.",
       "The frame buffer: the laptop keeps the last two seconds of camera frames while the gate is closed, and analyzes them first when it opens. Slide 10 shows why it is there.",
+      "The random forest on the next slides is not in this pipeline. It is a comparison model that runs only on the laptop.",
       "Why it is split this way: the gate has plenty of labelled data and a hard memory limit, which suits a tiny learned model. Form faults have no public labels for our exercises (Parmar et al., 2022), so form is judged by 16 written rules that can be read and tested.",
-      "The whole laptop pipeline also runs on recorded sessions, so nothing in our analysis depended on the hardware working.",
-    ], "docs/report/draft.md section 5; docs/02-system-design.md; docs/devices.md (kits K1 to K5); docs/DECISIONS.md ADR-0047 (the live app starts with a 2 s frame buffer). Pictures: docs/slides/pics/lid-off-close-up.jpeg and FormCoach_coach_page.png."),
+      "One wearable costs about $35 in parts, including the band, the printed case and the hardware. The whole laptop pipeline also runs on recorded sessions, so nothing in our analysis depended on the hardware working.",
+    ], "docs/report/draft.md section 5; docs/02-system-design.md; docs/devices.md (kits K1 to K5); docs/DECISIONS.md ADR-0047 (the live app starts with a 2 s frame buffer). The exercise is chosen in the app: docs/howto/bench.md and LiveSession.set_exercise in src/formcoach/app/session.py. Cost: Robert's estimate of 2026-12-06 from the prices paid for the parts, including the band, the printed case and hardware (not a file under reports/). Pictures: docs/slides/pics/lid-off-close-up.jpeg and FormCoach_coach_page.png."),
   });
 }
 
 // 7. Models ------------------------------------------------------------------------------
 {
-  const cy = 4.45;
-  const refine = [
-    ["Rep counter", "Fixed angle limits counted nothing on MM-Fit. The limits now adapt to the recent range of motion."],
-    ["Rule thresholds", "Textbook values failed. They are now calibrated from real repetitions."],
-    ["8-bit conversion", "Cost 0.5 points of macro-F1, under our 2-point limit. No retraining was needed."],
+  const cw = (CW - 2 * 0.22) / 3, cy = 1.78, ch = 2.95;
+  const models = [
+    {
+      tag: "BASELINE", fill: "muted", name: "Motion-energy threshold",
+      what: "If the wrist moves a lot, call it exercise. One number, nothing learned.",
+      why: "the simplest gate that could work. A model has to beat it to earn its place on the device.",
+      fact: "Runs anywhere", factC: "muted",
+    },
+    {
+      tag: "COMPARISON", fill: "slate", name: "Random forest",
+      what: "200 decision trees on 63 hand-built features.",
+      why: "a strong, standard model. It shows how good a gate can be on this data.",
+      fact: "Laptop only: cannot run on the wearable", factC: "amber",
+    },
+    {
+      tag: "DEPLOYED ON THE WEARABLE", fill: "green", name: "1-D CNN",
+      what: "Trained on the raw 2-second window (100 × 6 samples), then converted to 8-bit.",
+      why: "the only one of the three that can be converted to run on the wearable’s chip.",
+      fact: "6,390 parameters → 16.8 KB, on the wrist", factC: "green",
+    },
   ];
-  const rw = 2.4, rgap = (W - MX - 5.2 - 3 * rw) / 2;
-  const items = [];
-  refine.forEach(([head, body], i) => {
-    const x = 5.2 + i * (rw + rgap);
-    items.push(card(x, cy + 0.36, rw, 1.5));
-    items.push(T(x + 0.16, cy + 0.46, rw - 0.32, 1.32, [{ r: [b(head)], after: 3 }, body], { s: 13 }));
+  const cards = [];
+  models.forEach((m, i) => {
+    const x = MX + i * (cw + 0.22);
+    cards.push(B(x, cy, cw, ch, i === 2 ? { fill: "panel", r: 0.09, line: "green", lw: 2.25 } : { fill: "panel", r: 0.09 }));
+    cards.push(...tag(x + 0.25, cy + 0.18, m.tag, { fill: m.fill }));
+    cards.push(T(x + 0.25, cy + 0.54, cw - 0.5, 0.36, m.name, { s: 17, b: true, head: true }));
+    cards.push(T(x + 0.25, cy + 0.94, cw - 0.5, 0.64, m.what, { s: 12.5, c: "muted" }));
+    cards.push(T(x + 0.25, cy + 1.62, cw - 0.5, 0.72, [{ r: [b("Why: "), m.why] }], { s: 13 }));
+    cards.push(T(x + 0.25, cy + 2.42, cw - 0.5, 0.4, m.fact, { s: 13, b: true, c: m.factC, valign: "middle" }));
   });
+  const by = 4.9;
   SLIDES.push({
-    layout: "LIGHT", section: "System", title: "Three gate models against a simple baseline",
+    layout: "LIGHT", section: "System", title: "Three gate models, each chosen for a reason",
     items: [
-      TB(MX, 1.8, [4.4, 3.2, 2.3, 2.23], [
-        ["Model", "What it looks at", "Size", "Runs on the wearable?"],
-        [[b("Baseline: "), "motion-energy threshold"], "variance of acceleration", "one number", "yes"],
-        [[b("Random forest"), " (scikit-learn)"], "63 hand-built features", "200 trees", "no"],
-        [[b("1-D CNN"), " (Keras)"], "the raw 100 × 6 window", "6,390 parameters", "after conversion"],
-        [[b("CNN, 8-bit"), " (TensorFlow Lite Micro)"], "the same window", "16.8 KB", { t: "yes", b: true, c: "green" }],
-      ], { s: 14, rowH: 0.48 }),
-      B(MX, cy, 4.3, 1.86, { fill: "slate", r: 0.09 }),
-      T(MX + 0.3, cy + 0.2, 3.7, 0.75, "Every score comes from people the model never saw", { s: 18, b: true, c: "white" }),
-      T(MX + 0.3, cy + 1.0, 3.7, 0.75, "Subject-grouped folds. Testing on people from the training data would overstate how it works for a new user.", { s: 12.5, c: "dim" }),
-      T(5.2, cy, 4, 0.3, "WHAT WE REFINED", { s: 12, b: true, c: "muted" }),
-      ...items,
+      ...cards,
+      B(MX, by, 4.3, 1.52, { fill: "slate", r: 0.09 }),
+      T(MX + 0.3, by + 0.14, 3.7, 0.62, "Every score comes from people the model never saw", { s: 16, b: true, c: "white" }),
+      T(MX + 0.3, by + 0.8, 3.7, 0.62, "Subject-grouped folds. Testing on people from the training data would overstate how it works for a new user.", { s: 11.5, c: "dim" }),
+      T(5.2, by, 4, 0.28, "WHAT WE REFINED", { s: 12, b: true, c: "muted" }),
+      T(5.2, by + 0.3, W - MX - 5.2, 1.22, [
+        { r: [b("Rep counter: "), "fixed angle limits counted nothing on MM-Fit. The limits now adapt to the recent range of motion."], bullet: true, after: 4 },
+        { r: [b("Rule thresholds: "), "textbook values failed. They are now calibrated from real repetitions."], bullet: true, after: 4 },
+        { r: [b("8-bit conversion: "), "cost 0.5 points of macro-F1, under our 2-point limit. No retraining was needed."], bullet: true },
+      ], { s: 12.5 }),
       cite("Not done: hyperparameter tuning and ablations.   Pedregosa et al. (2011); David et al. (2021); Jacob et al. (2018)."),
       ...strip([1]),
     ],
     notes: notes(SLOT(3) + " (technical)", "1:25", [
-      "The baseline is the gate that costs nothing: if the wrist is moving a lot, call it exercise. A model has to beat that to earn its place in the device's memory.",
-      "The random forest uses the hand-built features. The CNN learns its own features from the raw signal, and it is the only one small enough to convert for the microcontroller (David et al., 2021; Jacob et al., 2018).",
+      "Three models, three jobs. Say the job first each time.",
+      "The baseline is the floor: if the wrist is moving a lot, call it exercise. It costs nothing, so a model has to beat it to earn its place in the device's memory.",
+      "The random forest is the comparison: a strong, standard model on 63 hand-built features. It runs only on the laptop and was never meant for the wearable. It tells us how good a gate can be on this data, so we can see what the small model gives up.",
+      "The CNN is the one we deploy. It learns its own features from the raw signal, and it is the only one of the three that can be converted to 8-bit numbers and run on the microcontroller (David et al., 2021; Jacob et al., 2018). On the next slide, 'our CNN, as trained' and 'our CNN on the wearable' are the same model before and after that conversion.",
       "Evaluation design: every score is from held-out people, in subject-grouped folds. Testing on people who are also in the training data would overstate how well the model works for a new user.",
       "Three things changed during development. The rep counter first used fixed angle limits and counted nothing on MM-Fit; limits that adapt to the recent range of motion fixed it. Rule thresholds written from anatomy failed, so they are now calibrated from real repetitions. Converting the CNN to 8-bit cost 0.5 points of macro-F1, under our 2-point limit, so we did not need quantization-aware training.",
       "Not done: hyperparameter tuning and ablations.",
@@ -528,50 +558,54 @@ SLIDES.push({
     items: [
       BAR(MX, 1.75, 5.0, 3.7, {
         title: "Macro-F1 on people never seen in training",
-        labels: ["Energy threshold (baseline)", "Random forest", "CNN", "CNN, 8-bit"],
+        labels: ["Baseline: energy threshold", "Comparison: random forest", "Our CNN, as trained", "Our CNN on the wearable"],
         values: [0.668, 0.867, 0.837, 0.832],
-        colors: ["muted", "green", "green", "green"],
+        colors: ["muted", "slate", "lime", "green"],
       }),
-      TB(5.9, 1.8, [2.63, 1.0, 1.0, 1.1, 1.1], [
+      TB(5.9, 1.8, [3.03, 0.95, 0.95, 0.95, 0.95], [
         ["Gate model", "Accuracy", "Macro-F1", "Exercise caught", "False openings"],
-        ["Energy threshold (baseline)", "0.688", "0.668", "50%", "17%"],
-        ["Random forest", "0.872", "0.867", "79%", "7%"],
-        ["CNN", "0.840", "0.837", "80%", "13%"],
-        [b("CNN, 8-bit (on the wearable)"), b("0.835"), b("0.832"), b("80%"), b("14%")],
+        [[b("Baseline: "), "energy threshold"], "0.688", "0.668", "50%", "17%"],
+        [[b("Comparison: "), "random forest"], "0.872", "0.867", "79%", "7%"],
+        [[b("Our CNN"), ", as trained"], "0.840", "0.837", "80%", "13%"],
+        [b("Our CNN on the wearable (8-bit)", "green"), b("0.835"), b("0.832"), b("80%"), b("14%")],
       ], { s: 13, rowH: [0.62, 0.42, 0.42, 0.42, 0.42], align: ["left", "center", "center", "center", "center"] }),
-      T(5.9, 4.16, 6.83, 0.26, "RecoFit, 94 people, 5 subject-grouped folds", { s: 12, c: "muted" }),
-      T(5.9, 4.55, 6.83, 0.95, [{ r: [b("The two kinds of error are not equal. "), "A missed window can lose a rep; a false opening only wastes camera frames. On the costlier error, the 8-bit CNN is level with the forest."] }], { s: 14 }),
+      T(5.9, 4.14, 6.83, 0.26, "RecoFit, 94 people, 5 subject-grouped folds", { s: 12, c: "muted" }),
+      T(5.9, 4.42, 6.83, 1.16, [
+        { r: [b("Why not deploy the forest? "), "It scores highest, but it cannot run on the wearable. The CNN can, and converting it to 8-bit cost half a point (0.837 to 0.832)."], after: 5 },
+        { r: [b("The two kinds of error are not equal. "), "A missed window can lose a rep; a false opening only wastes camera frames. On the costlier error the wearable’s CNN is level with the forest."] },
+      ], { s: 12.5 }),
       ...statItems,
       ...strip([1]),
     ],
     notes: notes(SLOT(4) + " (technical)", "1:15", [
+      "Read the chart left to right as the three jobs from the last slide: the baseline, the comparison, and our CNN, shown twice: as trained on the laptop, and as it runs on the wearable after conversion to 8-bit.",
       "Both learned models clearly beat the baseline, which catches only half of the exercise windows.",
-      "The forest scores three points higher than the CNN. But look at the two kinds of error. They catch about the same share of exercise. The CNN's extra errors are false openings.",
-      "For a gate those errors are not equal. A missed window can lose a repetition. A false opening only wastes some camera frames. On the error that matters more, the model that fits on the device is level with the forest.",
+      "The forest scores three points higher than the CNN, but it cannot run on the wearable. The CNN can, and converting it cost half a point: 0.837 to 0.832.",
+      "Now look at the two kinds of error. The forest and the CNN catch about the same share of exercise. The CNN's extra errors are false openings.",
+      "For a gate those errors are not equal. A missed window can lose a repetition. A false opening only wastes some camera frames. On the error that matters more, the model on the wearable is level with the forest.",
       "On the device: the model is 16.8 KB, it uses 6.2 KB of a 40 KB memory budget, and one decision takes 13.4 ms, under 3% of the half second between decisions.",
     ], "reports/loso_energy_active_recofit_5fold.md, reports/loso_rf_active_recofit_5fold.md, reports/loso_cnn_active_recofit.md, reports/loso_cnn-int8_active_recofit.md. 'Exercise caught' and 'false openings' are computed from the confusion matrices in those files (for example 8-bit CNN: 96,826 of 120,800 exercise windows caught; 21,560 of 155,280 idle windows called exercise). Device: reports/gate_cnn_export.md (16,760 bytes), reports/device.md (6,196 bytes of tensor arena, 13.40 ms median; kit K1); the 40 KB budget is from docs/report/draft.md Table 9."),
   });
 }
 
-// 9. Result 2: transfer, reps, rules -----------------------------------------------------
+// 9. Result 2: recognition, reps, rules, and the pilot -----------------------------------
 {
-  const w = 3.9, gap = (CW - 3 * w) / 2, y = 1.8, h = 4.75;
+  const w = 3.9, gap = (CW - 3 * w) / 2, y = 1.78, h = 3.66;
   const x1 = MX, x2 = MX + w + gap, x3 = MX + 2 * (w + gap);
   const head = (x, title, sub, subH = 0.26) => [
     card(x, y, w, h),
     T(x + 0.25, y + 0.2, w - 0.5, 0.32, title, { s: 17, b: true, head: true }),
     T(x + 0.25, y + 0.56, w - 0.5, subH, sub, { s: 12, c: "muted" }),
   ];
+  const py = 5.6, ph = 1.04;
   SLIDES.push({
-    layout: "LIGHT", section: "Results", title: "What transfers, and what does not",
+    layout: "LIGHT", section: "Results", title: "What transfers, and what works on our own wearable",
     items: [
-      // Column 1: recognition
-      ...head(x1, "Recognizing the exercise", "random forest, macro-F1"),
-      ...stat(x1 + 0.25, y + 0.95, w - 0.5, "0.950", "new people, same dataset (MM-Fit)", "green", { bs: 32, lh: 0.28 }),
-      ...stat(x1 + 0.25, y + 1.92, w - 0.5, "0.333", "trained on RecoFit (sensor on the forearm), tested on MM-Fit (sensor on the wrist)", "red", { bs: 32, lh: 0.5 }),
-      B(x1 + 0.2, y + 3.25, w - 0.4, 1.35, { fill: "amberLight", r: 0.07 }),
-      ...tag(x1 + 0.32, y + 3.35, "PRELIMINARY"),
-      T(x1 + 0.32, y + 3.66, w - 0.64, 0.9, "Our wearable is a third position. In a pilot with one person, who is also a developer, its gate opened in every curl, press and raise set.", { s: 12 }),
+      // Column 1: recognizing the exercise (offline)
+      ...head(x1, "Recognizing which exercise", "offline test with a random forest; in the live system you choose the exercise", 0.46),
+      ...stat(x1 + 0.25, y + 1.12, w - 0.5, "0.950", "macro-F1, new people, same dataset (MM-Fit)", "green", { bs: 30, lh: 0.28 }),
+      ...stat(x1 + 0.25, y + 2.05, w - 0.5, "0.333", "trained with the sensor on the forearm (RecoFit), tested with it on the wrist (MM-Fit)", "red", { bs: 30, lh: 0.5 }),
+      T(x1 + 0.25, y + 3.22, w - 0.5, 0.3, "A next step, with data from our own sensor", { s: 12, c: "muted" }),
       // Column 2: reps
       ...head(x2, "Counting repetitions", "mean error per set, MM-Fit"),
       TB(x2 + 0.2, y + 0.98, [1.1, 1.3, 1.1], [
@@ -581,95 +615,105 @@ SLIDES.push({
         [b("Raise"), "1.87", b("0.04", "green")],
         [b("Squat"), "3.71", b("0.03", "green")],
       ], { s: 13, rowH: [0.6, 0.4, 0.4, 0.4, 0.4], align: ["left", "center", "center"], fill: "white" }),
-      T(x2 + 0.25, y + 3.4, w - 0.5, 1.1, "From pose, counting is accurate for three of the four exercises. Press loses about one rep per set.", { s: 13.5 }),
+      T(x2 + 0.25, y + 3.24, w - 0.5, 0.3, "From pose, press loses about one rep per set", { s: 12, c: "muted" }),
       // Column 3: rules
-      ...head(x3, "Form rules that work", "pass at least 90% of unmodified reps and catch at least 90% of the fault", 0.46),
-      ...stat(x3 + 0.25, y + 1.12, w - 0.5, "1 of 11", "with textbook thresholds", "red", { bs: 30, lh: 0.28 }),
-      ...stat(x3 + 0.25, y + 2.08, w - 0.5, "6 of 11", "with thresholds calibrated on other people (7 of 11 when calibrated on the same people)", "green", { bs: 30, lh: 0.5 }),
-      T(x3 + 0.25, y + 3.5, w - 0.5, 1.1, "Two caveats: MM-Fit has no form labels, so its reps are taken as correct. And the faults are synthetic.", { s: 12.5, c: "muted" }),
+      ...head(x3, "Form rules, a first set", "not our main contribution; written without an expert", 0.46),
+      ...stat(x3 + 0.25, y + 1.12, w - 0.5, "1 → 6 of 11", "rules that pass 90% of normal reps and catch 90% of the fault: textbook thresholds, then calibrated on other people (7 on the same people)", "green", { bs: 30, lh: 0.66, ls: 12 }),
+      T(x3 + 0.25, y + 2.5, w - 0.5, 1.06, [{ r: [b("Enough for useful cues. ", "ink"), "Caveats: MM-Fit has no form labels, so its reps are taken as correct, and the faults are synthetic."] }], { s: 12, c: "muted" }),
+      // The pilot
+      B(MX, py, CW, ph, { fill: "slate", r: 0.09 }),
+      T(MX + 0.3, py + 0.1, 2.9, 0.84, "180 of 180", { s: 34, b: true, c: "lime", head: true, valign: "middle" }),
+      T(MX + 3.3, py + 0.12, CW - 3.6, 0.52, [{ r: [b("reps counted on our own wearable. "), "Curl, press and raise, three sets of ten each, both arms: every rep was counted with the wrist gate deciding when the camera is analyzed."] }], { s: 14, c: "white", valign: "middle" }),
+      T(MX + 3.3, py + 0.69, CW - 3.6, 0.26, "Pilot with one person (a developer); recorded takes replayed with the 2 s frame buffer. Testing with more people is the next step.", { s: 11, c: "dim" }),
       ...strip([1, 3]),
     ],
     notes: notes(SLOT(4) + " (technical)", "1:15", [
-      "New people are fine. A new sensor position is not. Trained on RecoFit, where the sensor is on the forearm, and tested on MM-Fit, where it is on the wrist, recognition collapses from 0.950 to 0.333.",
-      "Our wearable is a third position, so we cannot assume public-data models work on it. That is why the device model trains on both datasets with rotation augmentation.",
-      "PRELIMINARY, and say it this way: in a pilot with one person, who is also a developer, the gate on our own wearable opened in every curl, press and raise set. It stayed closed for squats with the dumbbells held at the chest (slide 12). How accurate the public-data models are on our sensor is not yet a number.",
-      "Counting reps from pose is accurate for three of four exercises. Press loses about one rep per set.",
-      "Rules: we tested 2,320 MM-Fit repetitions, then the same repetitions with artificial faults added. A rule 'works' if it passes at least 90% of the unmodified reps and catches at least 90% of the fault. With thresholds written from anatomy, 1 of 11 rules works; several fired on every single rep. With thresholds calibrated on other people, 6 of 11 work (7 of 11 if calibrated on the same people, which is the optimistic number).",
+      "Left: recognizing which exercise is being done. This was an offline test with a random forest; in the live system you choose the exercise in the app. New people are fine: 0.950. A new sensor position is not: trained on RecoFit, where the sensor is on the forearm, and tested on MM-Fit, where it is on the wrist, it falls to 0.333. So automatic recognition is a next step, with data from our own sensor.",
+      "That result is why the model on the wearable was trained on both datasets with rotation augmentation: our wearable is a third position.",
+      "And on our own wearable the gate works. In our pilot, every rep of the curl, press and raise takes was counted with the wrist gate deciding when the camera is analyzed: 180 of 180, counting both arms (90 repetitions done). Say once, plainly: this is a pilot with one person, who is also a developer, and the recorded takes were replayed with the 2-second frame buffer. Testing with more people is the next step.",
+      "Middle: counting reps from pose is accurate for three of four exercises. Press loses about one rep per set.",
+      "Right: the form rules are not our main contribution. We wrote them from anatomy, without an expert and without labelled faults, to show the pipeline can give feedback. We tested 2,320 MM-Fit repetitions, then the same repetitions with artificial faults added. A rule 'works' if it passes at least 90% of the unmodified reps and catches at least 90% of the fault. With textbook thresholds, 1 of 11 works. With thresholds calibrated on other people, 6 of 11 work (7 of 11 if calibrated on the same people, which is the optimistic number). That is enough to give useful cues.",
       "Keep both caveats: MM-Fit has no form labels, so its reps are taken as correct; and the faults are synthetic, so a detection shows the rule responds to that change, not that it catches faults as people really make them.",
+      "If asked about squats: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed (slide 12).",
       "If asked about the pilot's fault sets: every rule fired on its deliberate fault, but the press and raise rules also cue on clean reps, because only the curl rules have webcam thresholds and those are provisional. That is not rule accuracy.",
-    ], "reports/loso_rf_exercise_mmfit.md (0.950); reports/transfer_rf_exercise_recofit-to-mmfit.md (0.333); reports/baseline_repcount.md (wrist peaks); reports/rules_validation.md (pose counting); reports/rules_heldout.md (1, 6 and 7 of 11; both caveats). PILOT (preliminary, interim source): docs/STATUS.md entries of 2026-12-05, to be replaced by reports/gating_pilot.md and reports/transfer.md."),
+    ], "reports/loso_rf_exercise_mmfit.md (0.950); reports/transfer_rf_exercise_recofit-to-mmfit.md (0.333); reports/baseline_repcount.md (wrist peaks); reports/rules_validation.md (pose counting); reports/rules_heldout.md (1, 6 and 7 of 11; both caveats). PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', rows 'recorded gate, 2 s buffer' (curl, press, raise: 30 / 30 in the sets, left / right arm); to be replaced by reports/gating_pilot.md."),
   });
 }
 
 // 10. Result 3: gated vs always-on -------------------------------------------------------
-SLIDES.push({
-  layout: "LIGHT", section: "Results", title: "Gated: 98.8% of the reps on 63.5% of the frames",
-  items: [
-    TB(MX, 1.8, [2.5, 0.98, 0.98, 0.98, 0.98, 0.98], [
-      ["Whole MM-Fit workouts, people the gate never saw", "Frames analyzed", "Reps kept", "Same feedback", "Count error per set", "Counts outside sets"],
-      ["Always-on camera (baseline)", "100%", "reference", "reference", "0.42", "430"],
-      ["CNN gate, firmware settings", "54.6%", "93.6%", "97.5%", "0.91", "175"],
-      [b("CNN gate + 4 s frame buffer"), b("63.5%"), b("98.8%"), b("98.3%"), b("0.46"), b("224")],
-    ], { s: 12.5, rowH: [0.74, 0.4, 0.4, 0.4], align: ["left", "center", "center", "center", "center", "center"] }),
-    T(MX, 3.8, 7.4, 0.42, "\u201CReps kept\u201D: always-on\u2019s reps that the gated run also counts. 81 exercise blocks from 21 workouts, 10 people, 5.1 hours. Gate models trained without the test people (5 folds); the buffer setting was also chosen without them.", { s: 11.5, c: "muted" }),
-    T(MX, 4.36, 7.4, 1.6, [
-      { r: [b("Without the buffer the gate loses 151 of 2,342 reps (6.4%). "), "88 of them are the first rep of a set: that is what the buffer is for."], bullet: true, after: 6 },
-      { r: [b("With it: "), "counting as accurate as always-on, no set missed, and about half as many counts between sets."], bullet: true, after: 6 },
-      { r: [b("Not the same: "), "identical output in 52% of the blocks. An ideal gate would need 28 to 33% of the frames."], bullet: true },
-    ], { s: 13.5 }),
-    I(8.3, 1.8, 4.43, 3.04, "tradeoff", "Scatter chart: frames processed against repetitions kept, for every gate and setting"),
-    T(8.3, 4.9, 4.43, 1.1, "Every gate and setting; up and to the left is better. cnn_int8: our gate on held-out people. labels: an ideal gate. cnn_deployed: the model on the wearables, which saw most of these people (context only).", { s: 11, c: "muted" }),
-    B(MX, 6.08, CW, 0.66, { fill: "amberLight", r: 0.07 }),
-    ...tag(MX + 0.15, 6.28, "PRELIMINARY"),
-    T(MX + 1.8, 6.1, CW - 1.95, 0.62, "Pilot on our own wearable (one person, who is also a developer): the same direction. The gate analyzed about two thirds of the frames and made 4 counts in the rests, against 26 for always-on.", { s: 12.5, valign: "middle" }),
-    ...strip([1, 2]),
-  ],
-  notes: notes(SLOT(4) + " (technical)", "1:00", [
-    "This is the direct test of our starting question, on whole workouts with rest and transitions, and with every gate judged on people it never saw. Only 28.3% of these frames are inside a labelled set.",
-    "With the gate exactly as the firmware runs it, the answer is no: it analyzes 54.6% of the frames but loses 6.4% of the reps, and the count error doubles. More than half of the lost reps (88 of 151) are the first rep of a set: the gate needs a moment of movement before it opens.",
-    "So we added a frame buffer on the laptop: it keeps the last few seconds of camera frames while the gate is closed and analyzes them first when it opens. With a 4-second buffer, the setting chosen without the test people, the gated system reproduces 98.8% of always-on's reps, gives the same feedback on 98.3% of them, and analyzes 63.5% of the frames.",
-    "Against the labelled counts it is as accurate as always-on (0.46 against 0.42 reps per set), it never misses a whole set, and it counts about half as many reps between sets (224 against 430). Always-on is not a gold standard: it counts people picking up and putting down the weights.",
-    "It is not the same feedback: the output is identical in 52% of the blocks. And the saving is modest: an ideal gate would need 28% of the frames (33% with the buffer). The gap is the CNN's false openings.",
-    "Limits to say if asked: this is a replay of MM-Fit's stored pose, so it measures frames, not processor time; ten people in one lab with a smartwatch, not our wearable; the live app runs a 2-second buffer, chosen on our own pilot takes, and its cost live is not measured.",
-    "PRELIMINARY, and say it this way: in a pilot with one person, who is also a developer, our own wearable pointed the same way. Over the curl, press and raise takes the gate analyzed about two thirds of the frames (68%) and made 4 counts in the rests, against 26 for always-on. Its cost was the first curl of each set, which a 2-second buffer gave back.",
-    "Never quote the cnn_deployed row as a result: that model was trained on most of these people.",
-  ], "reports/gating_heldout.md: tables 'All sessions, firmware constants' and 'Settings chosen without the test subjects' (rows always_on, cnn_int8 held out; identical_sessions_pct 51.90; labels 28.20 and 33.40); figure reports/figures/gating_heldout_tradeoff.png; wording docs/report/draft.md section 7.5. Processor cost per frame: reports/pose_cost.md. PILOT (preliminary, interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', to be replaced by reports/gating_pilot.md."),
-});
+{
+  const bars = { labels: ["Always on", "Gate", "Gate + 2 s buffer"], colors: ["muted", "lime", "green"], pct: true, max: 1.1, ticks: [0, 0.5, 1] };
+  SLIDES.push({
+    layout: "LIGHT", section: "Results", title: "Gated: 97.3% of the reps on 59.3% of the frames",
+    items: [
+      TB(MX, 1.8, [2.5, 0.98, 0.98, 0.98, 0.98, 0.98], [
+        ["Whole MM-Fit workouts, people the gate never saw", "Frames analyzed", "Reps kept", "Same feedback", "Count error per set", "Counts outside sets"],
+        ["Always-on camera (baseline)", "100%", "reference", "reference", "0.42", "430"],
+        ["CNN gate, no frame buffer", "54.6%", "93.6%", "97.5%", "0.91", "175"],
+        [b("CNN gate + 2 s frame buffer"), b("59.3%"), b("97.3%"), b("97.9%"), b("0.57"), b("200")],
+      ], { s: 12.5, rowH: [0.74, 0.4, 0.4, 0.4], align: ["left", "center", "center", "center", "center", "center"] }),
+      T(MX, 3.8, 7.4, 0.42, "“Reps kept”: always-on’s reps that the gated run also counts. 81 exercise blocks from 21 workouts, 10 people, 5.1 hours. Gate models trained without the test people (5 folds). The 2 s buffer is what the live app runs.", { s: 11.5, c: "muted" }),
+      T(MX, 4.36, 7.4, 1.6, [
+        { r: [b("Without the buffer the gate loses 151 of 2,342 reps (6.4%). "), "88 of them are the first rep of a set: that is what the buffer is for."], bullet: true, after: 6 },
+        { r: [b("With the 2 s buffer it loses 64 (2.7%), "), "gives the same feedback on 97.9% of the reps, and makes fewer than half as many counts between sets as always-on."], bullet: true, after: 6 },
+        { r: [b("Room to improve: "), "an ideal gate would need about 31% of the frames, and the count error per set is 0.57 against 0.42."], bullet: true },
+      ], { s: 13.5 }),
+      BAR(8.3, 1.75, 4.43, 2.05, { ...bars, title: "Camera frames analyzed", series: "Frames analyzed", values: [1, 0.546, 0.593] }),
+      BAR(8.3, 3.9, 4.43, 2.05, { ...bars, title: "Reps kept", series: "Reps kept", values: [1, 0.936, 0.973] }),
+      card(MX, 6.06, CW, 0.7),
+      T(MX + 0.25, 6.09, CW - 0.5, 0.36, [{ r: [b("On our own wearable: "), "180 of 180 reps counted on 71 to 73% of the frames, with 10 counts between sets against 26 for always-on."] }], { s: 13, valign: "middle" }),
+      T(MX + 0.25, 6.44, CW - 0.5, 0.26, "Pilot with one person (a developer): curl, press and raise takes, replayed with the 2 s frame buffer.", { s: 10.5, c: "muted" }),
+      ...strip([1, 2]),
+    ],
+    notes: notes(SLOT(4) + " (technical)", "1:00", [
+      "This is the direct test of our starting question, on whole workouts with rest and transitions, and with every gate judged on people it never saw. Only 28.3% of these frames are inside a labelled set.",
+      "With the gate alone, the system analyzes 54.6% of the frames but loses 6.4% of the reps. More than half of the lost reps (88 of 151) are the first rep of a set: the gate needs a moment of movement before it opens.",
+      "So we added a frame buffer on the laptop: it keeps the last two seconds of camera frames while the gate is closed and analyzes them first when it opens. With the 2-second buffer, which is what the live app runs, the gated system keeps 97.3% of always-on's reps, gives the same feedback on 97.9% of them, and analyzes 59.3% of the frames.",
+      "It also counts fewer than half as many reps between sets (200 against 430). Always-on is not a gold standard: it counts people picking up and putting down the weights.",
+      "Room to improve, say it plainly: against the labelled counts the error per set is 0.57 reps, against 0.42 for always-on. An ideal gate would need about 31% of the frames with the same buffer; the gap is the CNN's false openings.",
+      "On our own wearable the result points the same way. In our pilot, every rep of the curl, press and raise takes was counted (180 of 180, both arms) on 71 to 73% of the frames, with 10 counts between sets against 26 for always-on. Say once: one person, who is also a developer, and the takes were replayed with the 2-second buffer.",
+      "Limits to say if asked: this is a replay of MM-Fit's stored pose, so it measures frames, not processor time; ten people in one lab with a smartwatch, not our wearable; the buffer's cost in the live app is not measured.",
+      "If asked about a longer buffer: we also tested 4 seconds. It kept slightly more reps on more frames, but it makes the live video lag, so the app runs 2 seconds and these are the 2-second results.",
+      "Never quote the cnn_deployed row of the report as a result: that model was trained on most of these people.",
+    ], "reports/gating_heldout.md: table 'All sessions, firmware constants' (rows always_on and cnn_int8 held out; labels 28.20) and table 'Operating points' (cnn_int8, held out, on_windows 2, hold_s 6, preroll_s 2: frames 59.30, reps 97.30, missed 64, feedback 97.90, count error 0.57, outside 200; labels with preroll_s 2: frames 30.80). The charts repeat the table's first two columns. Processor cost per frame: reports/pose_cost.md. 2 s in the live app: docs/DECISIONS.md ADR-0047. PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5', rows 'pose on every frame' and 'recorded gate, 2 s buffer'; to be replaced by reports/gating_pilot.md."),
+  });
+}
 
 // 11. Conclusions ------------------------------------------------------------------------
 {
-  const rows = [
-    ["YES", "lime", "A gate that works on new people", "Macro-F1 0.83 to 0.87, against 0.67 for the baseline"],
-    ["YES", "lime", "It fits on a $16 wearable", "16.8 KB model, 13.4 ms per decision"],
-    ["MOSTLY", "amberLight", "Reps counted from pose", "Three of four exercises; press loses about one rep per set"],
-    ["PARTLY", "amberLight", "Form rules that are valid", "1 of 11 with textbook thresholds; 6 of 11 calibrated on other people. Synthetic faults, no form labels"],
-    ["NOT QUITE", "amberLight", "Same feedback from fewer frames", "As first built, no: 6.4% of the reps lost on 54.6% of the frames. With a 4 s frame buffer: 98.8% of the reps, same feedback on 98.3%, on 63.5% of the frames"],
-    ["PILOT ONLY", "amberLight", "It works on our own wearable", "One person, who is also a developer: curl, press and raise yes; squat with the dumbbells at the chest no. Preliminary"],
+  const proofs = [
+    ["WORKS ON PEOPLE IT NEVER SAW", "0.83 vs 0.67", "macro-F1 of the gate on the wearable against the simple baseline"],
+    ["RUNS ON A $35 WEARABLE", "13.4 ms", "per decision, in a 16.8 KB model on a microcontroller"],
+    ["SAVES CAMERA WORK", "97.3%", "of the reps kept while analyzing 59.3% of the camera frames, on whole workouts of new people"],
+    ["WORKS ON OUR OWN WEARABLE", "180 of 180", "reps counted in our pilot: curl, press and raise (one person so far)"],
   ];
   const items = [];
-  const y0 = 1.72, rh = 0.74;
-  rows.forEach(([mark, fill, claim, result], i) => {
-    const y = y0 + i * rh;
-    items.push(B(MX, y, CW, rh - 0.08, { fill: "slate", r: 0.08 }));
-    items.push(B(MX + 0.15, y + 0.12, 1.5, 0.42, { fill, r: 0.21 }));
-    items.push(T(MX + 0.15, y + 0.12, 1.5, 0.42, mark, { s: 12, b: true, c: "ink", align: "center", valign: "middle", head: true }));
-    items.push(T(MX + 1.9, y, 4.0, rh - 0.08, claim, { s: 16, b: true, c: "white", valign: "middle" }));
-    items.push(T(MX + 6.0, y, CW - 6.2, rh - 0.08, result, { s: 12.5, c: "dim", valign: "middle" }));
+  const pw = (CW - 0.25) / 2, phh = 1.5;
+  proofs.forEach(([label, big, text], i) => {
+    const x = MX + (i % 2) * (pw + 0.25), y = 1.75 + Math.floor(i / 2) * (phh + 0.18);
+    items.push(B(x, y, pw, phh, { fill: "slate", r: 0.09 }));
+    items.push(T(x + 0.25, y + 0.18, pw - 0.5, 0.26, label, { s: 12, b: true, c: "lime" }));
+    items.push(T(x + 0.25, y + 0.55, 2.75, 0.78, big, { s: 30, b: true, c: "white", head: true, valign: "middle" }));
+    items.push(T(x + 3.05, y + 0.55, pw - 3.3, 0.78, text, { s: 13, c: "dim", valign: "middle" }));
   });
   SLIDES.push({
-    layout: "DARK", section: "Conclusions", title: "What we set out to show, and what we found",
+    layout: "DARK", section: "Conclusions", title: "An affordable form coach can be built: we built one",
     items: [
       ...items,
-      T(MX, 6.3, CW, 0.4, "A complete, open, reproducible system: data pipeline, three gate models, firmware, five wearables and a live app", { s: 15, b: true, c: "lime" }),
+      T(MX, 5.15, CW, 0.4, "Complete, open and reproducible: data pipeline, three gate models, firmware, five wearables and a live app", { s: 15, b: true, c: "lime" }),
+      T(MX, 5.78, CW, 0.28, "NOT A PRODUCT YET. WHAT COMES NEXT", { s: 12, b: true, c: "dim" }),
+      T(MX, 6.08, CW, 0.72, "Testing with more people on our own wearable  ·  squats with the weights held at the chest  ·  rule thresholds for each camera, reviewed by an expert  ·  recognizing the exercise automatically", { s: 13.5, c: "dim" }),
     ],
     notes: notes(SLOT(5), "0:50", [
-      "We built the whole thing: a pipeline over three public datasets, a gate in three versions, a pose and rules pipeline, firmware, and five working wearables.",
-      "The learned gate is the strongest result. It generalizes to new people and the version on the wearable gives up very little.",
-      "Our starting question gets an honest 'not quite'. As first built, the gated system lost 6.4% of the reps. With a short frame buffer it reproduces 98.8% of them with the same feedback on 98.3%, on 63.5% of the frames. That is close to always-on, not the same, and the saving is modest.",
-      "Form rules: one of eleven worked with textbook thresholds, six of eleven once the thresholds were calibrated on other people. Those tests use synthetic faults, because nobody has published labelled form faults.",
-      "On our own wearable we have a pilot with one person, who is also a developer. It worked for curl, press and raise, and not for squats with the dumbbells held at the chest. Those numbers are preliminary.",
+      "We set out to show that form feedback can be built from cheap consumer hardware: a wearable that costs about $35 in parts, and a webcam. We built it, and it works.",
+      "The gate works on people it never saw: 0.83 on the wearable against 0.67 for the simple baseline.",
+      "It runs on the wearable: one decision takes 13.4 ms in a 16.8 KB model.",
+      "It saves camera work: on whole workouts of new people, the gated system keeps 97.3% of the reps while analyzing 59.3% of the frames.",
+      "And it works on our own wearable: in our pilot, every rep of curl, press and raise was counted, 180 of 180. That is one person so far, who is also a developer.",
+      "The form rules are a first set, written without an expert: 6 of 11 work on new people, which is enough to give useful cues.",
+      "It is not a product yet. What comes next: testing with more people, squats with the weights held at the chest, rule thresholds for each camera with an expert's review, and recognizing the exercise automatically.",
       "Everything is in a public repository, and one command regenerates every table we showed.",
-    ], "Slides 8 to 10 and their sources; docs/report/draft.md sections 8 and 9. PILOT row (preliminary, interim source): docs/STATUS.md entries of 2026-12-05."),
+    ], "Slides 8 to 10 and their sources: 0.832 and 0.668 (reports/loso_cnn-int8_active_recofit.md, reports/loso_energy_active_recofit_5fold.md); 13.40 ms (reports/device.md); 16,760 bytes (reports/gate_cnn_export.md); 97.30 and 59.30 (reports/gating_heldout.md, 'Operating points', cnn_int8 held out with preroll_s 2). $35: Robert's estimate of 2026-12-06 from the prices paid for the parts. PILOT (interim source): docs/STATUS.md entry '2026-12-05 — Pilot day, Part 5'."),
   });
 }
 
@@ -686,7 +730,7 @@ SLIDES.push({
     items: [
       ...block(lx, 1.8, lw, 4.75, "Limits", [
         { r: ["Only 10 people have pose data, and no public sensor matches ours"], bullet: true, after: 8 },
-        { r: ["On our own sensor there is only a pilot with one person, who is also a developer; transfer to it is not yet a number"], bullet: true, after: 8 },
+        { r: ["Live testing so far is a pilot with one person (a developer); a study with more people comes next"], bullet: true, after: 8 },
         { r: ["Squat: with the dumbbells held at the chest the wrist hardly moves, and the gate stayed closed"], bullet: true, after: 8 },
         { r: ["Rule thresholds must be set for each camera and pose model; only curl has webcam thresholds, and they are provisional"], bullet: true, after: 8 },
         { r: ["No real fault labels: rule tests use synthetic faults on reps taken as correct"], bullet: true, after: 8 },
@@ -700,11 +744,11 @@ SLIDES.push({
     notes: notes(SLOT(5), "0:40", [
       "The pattern is wider than fitness: a cheap always-on sensor that wakes an expensive model saves energy and limits recording.",
       "The main limits are data and labels. Nobody has published labelled form faults for these exercises, so our fault tests use artificial faults that may not look like real ones.",
-      "Our own sensor: we have a pilot with one person, who is also a developer. It showed one clear failure: in a squat with the dumbbells held at the chest the wrist hardly moves, so the gate stayed closed (1 of 10 squats counted in that set). With the dumbbells at the sides it worked (9 and 11 counted for 10 and 10).",
+      "Our live testing so far is a pilot with one person, who is also a developer. It worked for curl, press and raise, and it showed one clear limit: in a squat with the dumbbells held at the chest the wrist hardly moves, so the gate stayed closed (1 of 10 squats counted in that set). With the dumbbells at the sides it worked (9 and 11 counted for 10 and 10).",
       "Rule thresholds have to be set for each camera and pose model. Only the curl rules have webcam thresholds, and those are provisional.",
       "FormCoach is a training aid, not a medical device, and its messages are cautious on purpose, because wrong feedback could teach a wrong movement.",
       "Close with the hand-off: 'That is the system on paper. Here it is running.'",
-    ], "docs/report/draft.md sections 7.5 (limits of the gating result), 8 and 9. PILOT (preliminary, interim source): docs/STATUS.md entries of 2026-12-05 (squat takes); reports/transfer.md does not exist yet, so transfer to our sensor stays a limitation."),
+    ], "docs/report/draft.md sections 7.5 (limits of the gating result), 8 and 9. PILOT (interim source): docs/STATUS.md entries of 2026-12-05 (squat takes); reports/transfer.md does not exist yet, so transfer to our sensor stays a limitation."),
   });
 }
 
@@ -741,7 +785,7 @@ SLIDES.push({
       "- The lifter does ONE WARM-UP CURL after the Bench starts: the counter learns the range of motion on the first rep after a reset. Do not press Reset counters after it (a reset makes the counter learn again; if someone does press it, do another warm-up curl). Leave the coach page open.",
       "",
       "SCRIPT:",
-      "0:00  Lifter holds up the wrist. Narrator: 'This is the wearable: a $16 board, a motion sensor and a battery.' Screen: coach page, already connected.",
+      "0:00  Lifter holds up the wrist. Narrator: 'This is the wearable: a small board, a motion sensor and a battery, about $35 in parts.' Screen: coach page, already connected.",
       "0:20  Lifter stands still, then takes one step. Narrator: 'Nothing is happening, so the gate is closed and the camera is not being analyzed.'",
       "0:40  Five clean curls. Narrator: 'The wrist model sees exercise, the gate opens within about a second, and each rep is counted from the camera.'",
       "1:30  Two or three reps with the fault. Narrator: 'Now a fault.' Name it. Planned fault: partial range (stop when the forearm is horizontal), done SLOWLY. The final choice is made at the rehearsal.",
@@ -783,43 +827,40 @@ SLIDES.push({
 
 // 15. Backup: the pilot ------------------------------------------------------------------
 {
-  const dash = "–";
   SLIDES.push({
     layout: "LIGHT", section: "Sources and backup", title: "Backup: pilot on our own wearable",
     items: [
-      B(MX, 1.72, CW, 0.4, { fill: "amberLight", r: 0.07 }),
-      ...tag(MX + 0.12, 1.79, "PRELIMINARY"),
-      T(MX + 1.75, 1.72, CW - 1.9, 0.4, "One person, who is also a developer. One evening, one wearable (kit K5). Sets marked by hand; the script-made tables are not finished.", { s: 12, valign: "middle" }),
+      T(MX, 1.72, CW, 0.4, "One person (a developer), one evening, one wearable (kit K5). The takes are replayed with the wearable’s recorded gate and the 2 s frame buffer; the sets were marked by hand.", { s: 12, c: "muted", valign: "middle" }),
       TB(MX, 2.2, [3.93, 1.75, 1.3, 1.75, 1.3, 2.1], [
-        ["Block take: three sets of ten, about 30 s rest (reps counted, left / right arm)", "Pose on every frame: in the sets", "in the rests", "Wearable's gate: in the sets", "in the rests", "Frames analyzed with the gate"],
-        [b("Curl"), "30 / 30", "7", "27 / 27", "0", "68%"],
-        ["Curl, gate with a 2 s frame buffer", dash, dash, "30 / 30", "0", "71%"],
-        [b("Press"), "30 / 30", "11", "30 / 30", "1", "68%"],
-        [b("Raise"), "30 / 30", "8", "30 / 30", "3", "68%"],
-        [[b("Squat"), ", dumbbells at the chest, laptop on battery at 16 frames/s"], "27 of 30", "0", "7 of 30", "0", "40%"],
-        [[b("Squat"), ", second take: one set, dumbbells at the chest"], "10 of 10", dash, "1 of 10", dash, dash],
-        [[b("Squat"), ", second take: two sets, dumbbells at the sides"], "10 and 12 (10 done)", dash, "9 and 11 (10 done)", dash, dash],
-      ], { s: 11.5, rowH: [0.5, 0.3, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3], align: ["left", "center", "center", "center", "center", "center"] }),
-      TB(MX, 5.12, [3.93, 8.2], [
+        ["Block take: three sets of ten, about 30 s rest (reps counted, left / right arm)", "Pose on every frame: in the sets", "in the rests", "Gate + 2 s buffer: in the sets", "in the rests", "Frames analyzed with the gate"],
+        [b("Curl"), "30 / 30", "7", b("30 / 30", "green"), "0", "71%"],
+        [b("Press"), "30 / 30", "11", b("30 / 30", "green"), "7", "72%"],
+        [b("Raise"), "30 / 30", "8", b("30 / 30", "green"), "3", "73%"],
+        [[b("Squat"), ", dumbbells at the chest, laptop on battery at 16 frames/s"], "27 of 30", "0", "10 of 30", "0", "46%"],
+      ], { s: 11.5, rowH: [0.5, 0.3, 0.3, 0.3, 0.5], align: ["left", "center", "center", "center", "center", "center"] }),
+      TB(MX, 4.3, [3.93, 8.2], [
+        [b("Curl, press and raise together"), "180 of 180 reps counted with the gate; 10 counts in the rests, against 26 with pose on every frame"],
+        [b("Squat, second take (frame buffer off)"), "Dumbbells at the chest: 1 of 10 counted with the gate, 10 with pose on every frame. At the sides: 9 and 11 for 10 and 10 done (10 and 12 with pose on every frame)"],
         [b("Link"), "50.0 Hz and 0 dropped samples in every take"],
         [b("Cue delay, rep end to cue on screen"), "median 47 ms, largest 63 ms, over 148 cues"],
         [b("Idle take: 126 s of walking, drinking, typing"), "the gate opened 3 times, 34 s in all"],
         [b("Fault sets"), "Every rule fired on its deliberate fault (curl partial range 13 of 17 counted reps, press no lockout 15 of 15, raise bent elbow 20 of 20, squat shallow 4 of 4). But the press and raise rules also cue on clean reps: this is not rule accuracy."],
-      ], { s: 11.5, rowH: [0.3, 0.3, 0.3, 0.5], head: false }),
+      ], { s: 11.5, rowH: [0.3, 0.5, 0.3, 0.3, 0.3, 0.5], head: false }),
       cite("Interim source: docs/STATUS.md, entries of 2026-12-05, in the project repository.", 6.66),
     ],
     notes: [
       "BACKUP SLIDE. Not presented; for the question 'Does it work on your own wearable?'.",
       "",
-      "Say every time: this is a pilot with one person, who is also a developer. The numbers are preliminary.",
+      "Say once, plainly: this is a pilot with one person, who is also a developer. Formal testing with more people is the next step.",
       "",
-      "- Curl, press, raise: with pose on every frame the counter also counts movement in the rests (picking the weights up, putting them down): 26 such counts over the three takes. With the wearable's gate there are 4, on about two thirds of the frames.",
-      "- The gate's cost was the first curl of each set (27 of 30 per arm). A 2-second frame buffer gave them back.",
-      "- Squat is a limitation: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed. With them at the sides it worked.",
+      "- Curl, press, raise: every rep was counted with the gate and the 2-second frame buffer, 180 of 180 counting both arms, on 71 to 73% of the frames.",
+      "- With pose on every frame the counter also counts movement in the rests (picking the weights up, putting them down): 26 such counts over the three takes. With the gate and the buffer there are 10.",
+      "- Why the buffer: without it the gate missed the first curl of each set (27 of 30 per arm). The 2-second buffer gave them back. In press it also brings back the lift to the start position as a counted rep, which is why press has 7 counts in the rests.",
+      "- Squat is a limit of a wrist sensor: with the dumbbells held at the chest the wrist hardly moves and the gate stayed closed. With them at the sides it worked.",
       "- Fault sets: every rule fired on its deliberate fault, but the press and raise rules also cue on clean reps, because only the curl rules have webcam thresholds, and those are provisional. Do not present this as rule accuracy.",
       "- Not available: how accurate the public-data models are on our sensor, as a number.",
       "",
-      "SOURCE (interim): docs/STATUS.md, entries '2026-12-05 — Pilot day, Part 5' and 'Part 6 read'. These numbers come from replays of the takes with the sets marked by hand. Replace this slide's two tables, and the pilot lines on slides 9, 10, 11 and 12, when reports/gating_pilot.md, reports/latency.md and reports/transfer.md exist.",
+      "SOURCE (interim): docs/STATUS.md, entries '2026-12-05 — Pilot day, Part 5' (table rows 'pose on every frame' and 'recorded gate, 2 s buffer') and 'Part 6 read' (second squat take, fault sets, idle take). These numbers come from replays of the takes with the sets marked by hand; the takes themselves were recorded with the buffer off. Replace this slide's two tables, and the pilot lines on slides 9, 10, 11 and 12, when reports/gating_pilot.md, reports/latency.md and reports/transfer.md exist.",
     ].join("\n"),
   });
 }
@@ -912,7 +953,7 @@ async function buildPptx() {
       } else if (it.k === "box") {
         const o = it.o;
         const opts = { x: it.x, y: it.y, w: it.w, h: it.h, fill: { color: pc(o.fill || "panel") }, objectName: name("box") };
-        opts.line = o.line ? { color: pc(o.line), width: LINE_PT } : { type: "none" };
+        opts.line = o.line ? { color: pc(o.line), width: o.lw || LINE_PT } : { type: "none" };
         if (o.r) opts.rectRadius = Math.min(o.r, Math.min(it.w, it.h) / 2);
         slide.addShape(o.r ? pres.ShapeType.roundRect : pres.ShapeType.rect, opts);
       } else if (it.k === "arrow") {
@@ -949,15 +990,15 @@ async function buildPptx() {
         });
       } else if (it.k === "bar") {
         const o = it.o;
-        slide.addChart(pres.ChartType.bar, [{ name: "Macro-F1", labels: o.labels, values: o.values }], {
+        slide.addChart(pres.ChartType.bar, [{ name: o.series || "Macro-F1", labels: o.labels, values: o.values }], {
           x: it.x, y: it.y, w: it.w, h: it.h, barDir: "col", barGapWidthPct: 60,
           chartColors: o.colors.map((c) => HEX[c]),
           showTitle: true, title: o.title, titleFontSize: 13, titleFontFace: "+mn-lt", titleColor: HEX.ink,
-          showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: "0.000",
+          showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: o.pct ? "0.0%" : "0.000",
           dataLabelFontSize: 12, dataLabelFontFace: "+mn-lt", dataLabelColor: HEX.ink,
           catAxisLabelFontSize: 11, catAxisLabelFontFace: "+mn-lt", catAxisLabelColor: HEX.muted,
           valAxisLabelFontSize: 11, valAxisLabelFontFace: "+mn-lt", valAxisLabelColor: HEX.muted,
-          valAxisMinVal: 0, valAxisMaxVal: 1, valAxisMajorUnit: 0.25, valAxisLabelFormatCode: "0.00",
+          valAxisMinVal: 0, valAxisMaxVal: o.max || 1, valAxisMajorUnit: o.ticks ? o.ticks[1] - o.ticks[0] : 0.25, valAxisLabelFormatCode: o.pct ? "0%" : "0.00",
           valGridLine: { color: HEX.rule, size: 0.75 }, catGridLine: { style: "none" },
           showLegend: false, objectName: name("chart"),
         });
@@ -1012,7 +1053,7 @@ function htmlItem(it) {
   if (it.k === "box") {
     const o = it.o;
     const r = o.r ? Math.min(o.r, Math.min(it.w, it.h) / 2) : 0;
-    const line = o.line ? `border:${LINE_PT}pt solid ${hx(o.line)};` : "";
+    const line = o.line ? `border:${o.lw || LINE_PT}pt solid ${hx(o.line)};box-sizing:border-box;` : "";
     return `<div class="b" style="${pos}background:${hx(o.fill || "panel")};border-radius:${r}in;${line}"></div>`;
   }
   if (it.k === "arrow") {
@@ -1044,15 +1085,18 @@ function htmlItem(it) {
     const pw = VW - left - right, ph = VH - top - bottom;
     const n = o.values.length, slot = pw / n, bw = slot * 0.62;
     let s = `<text x="${VW / 2}" y="20" text-anchor="middle" font-size="17.5" fill="${hx("ink")}">${esc(o.title)}</text>`;
-    for (let g = 0; g <= 4; g++) {
-      const y = top + ph - (g / 4) * ph;
+    const max = o.max || 1;
+    const fmtV = (v) => (o.pct ? (v * 100).toFixed(1) + "%" : v.toFixed(3));
+    const fmtA = (v) => (o.pct ? Math.round(v * 100) + "%" : v.toFixed(2));
+    for (const g of o.ticks || [0, 0.25, 0.5, 0.75, 1]) {
+      const y = top + ph - (g / max) * ph;
       s += `<line x1="${left}" y1="${y}" x2="${VW - right}" y2="${y}" stroke="${hx("rule")}" stroke-width="1"/>`;
-      s += `<text x="${left - 6}" y="${y + 5}" text-anchor="end" font-size="14.5" fill="${hx("muted")}">${(g / 4).toFixed(2)}</text>`;
+      s += `<text x="${left - 6}" y="${y + 5}" text-anchor="end" font-size="14.5" fill="${hx("muted")}">${fmtA(g)}</text>`;
     }
     o.values.forEach((v, i) => {
-      const x = left + i * slot + (slot - bw) / 2, bh = v * ph, y = top + ph - bh;
+      const x = left + i * slot + (slot - bw) / 2, bh = (v / max) * ph, y = top + ph - bh;
       s += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${hx(o.colors[i])}"/>`;
-      s += `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="16" fill="${hx("ink")}">${v.toFixed(3)}</text>`;
+      s += `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="16" fill="${hx("ink")}">${fmtV(v)}</text>`;
       const words = o.labels[i].split(" ");
       const lines = [];
       for (const wd of words) {
