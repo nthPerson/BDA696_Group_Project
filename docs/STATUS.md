@@ -75,10 +75,23 @@ them. `curl 215512`, `press 220129`, `raise 220704`, `squat 222331` (all `202612
 - **Claude, once the takes are complete:** a pilot table scored against the true counts and
   the sets (above), then `make eval-pilot` and the seven `[TBD]`s of the paper.
 
+### Robert's answers (same evening)
+- **Squat take:** the dumbbells were held together in front of the chest, so the wrist with
+  the watch hardly moved; that is why the gate stayed closed. He had moved to another spot so
+  more of his lower body was in the picture (a little is still cut off), and the laptop ran
+  **on battery** there; the other three takes were recorded on mains power. The 16 frames/s
+  go with that take's conditions; which of the two (battery, the new spot's light) caused it
+  is not established.
+- **The 2026-11-18 take (`20261118-175101`) stays out of the pilot tables** (his decision). It
+  is not deleted. Claude's default, unless he says otherwise: the two trial takes of Part 3
+  (`…-204255`, `…-212354`) stay out of the block tables too. The pilot table will name its
+  takes instead of reading every folder under `data/team/`.
+- Parts 6 and 7 are recorded with the Bench started as before (`bench --camera 0`, buffer
+  off); the buffer is switched on with the slider in Part 6b only, and in Part 7 if 6b passes.
+
 ### Open questions
-- How were the dumbbells held in the squat take, and why did the camera run at 16 frames/s?
 - Was the coach page visible during the squat take?
-- Still open: whether the 2026-11-18 take belongs in the pilot tables; where swung curls read.
+- Where do deliberately swung curls read on `upper_arm_trunk_drift`?
 
 ### Blockers
 - None.

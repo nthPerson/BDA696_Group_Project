@@ -456,6 +456,7 @@ Anything that did not behave as written:
 | PowerShell: `failed to remove file ...\.venv\lib64: Access is denied` | `uv` was run in this folder from WSL and left a Linux environment. In a WSL shell: `rm -rf /mnt/c/Users/<you>/<path-to-clone>/.venv`. Then in PowerShell run the `uv sync …` line of Part 1 again (the pose model in `models/` is kept) |
 | WSL: `formcoach bench needs the bench extra` in the Windows folder | the same cause: do not run the Bench from WSL (no camera, no Bluetooth). Fix as in the row above and use PowerShell |
 | `cannot serve on 127.0.0.1:8010` | another Bench is running: stop it, or add `--http-port 8011` |
+| The console reads about 15 fps instead of 30 | plug the laptop in (the squat block take, recorded on battery, ran at 16 frames/s) and check the light; a webcam halves its frame rate in dim light |
 | No camera, or a black one | try `--camera 1`; check Windows camera permissions; close Teams and Zoom |
 | Kit not in the scan list | one Bluetooth client per kit: close the BLE viewer and any other `formcoach`; switch the kit off and on |
 | Two identical names listed | a kit on old firmware: Identify, then label it, or flash it (Part 1) |
