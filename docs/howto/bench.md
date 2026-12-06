@@ -173,7 +173,8 @@ session.run(scene.frames())  # returns when the frames end, or after session.sto
 - [ ] Coach page on the second screen, full screen: counts, cue and state words readable at 2.5 m.
 - [ ] Raise your left arm: the L count and the left-arm highlight are on the screen's left on both pages.
 - [ ] `uv run python -c "import time; print(time.get_clock_info('monotonic'))"`: note the resolution (may be ~15.6 ms).
-- [ ] Keep a 10-rep curl take, coach page open: session check shows no problems; in `meta.json` `clock`,
+- [ ] Keep a 10-rep curl take, coach page open: session check shows no problems, or both arms one rep short
+  (with the gate source Watch the first rep can be lost to the gate; `docs/pilot-day.md` Part 3); in `meta.json` `clock`,
   `method` is `envelope`: write down `residual_ms` and the summary's cue delay (median).
 - [ ] `formcoach demo --session <take> --headless` gives the review summary's per-arm reps and faults.
 - [ ] Frame buffer (optional, ADR-0046; not verified on hardware yet): start with `--preroll 4`, gate source

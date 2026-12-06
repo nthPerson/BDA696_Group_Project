@@ -9,6 +9,73 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — Pilot day, Part 3: the first trial take on hardware counts 9 of 10 (Claude Code with Robert)
+
+PR #33 is merged. Robert kept the trial take of `docs/pilot-day.md` Part 3 on the Windows
+laptop (`data/team/S1/20261205-204255`). The session check reported `left arm reps 9 !=
+expected 10` and the same for the right arm. He then copied the take to the Linux clone, where
+it was read (below).
+
+### What changed
+- **The runbook was wrong to expect "no problems".** With the gate source Watch the camera
+  only counts while the gate is open, and the gate opens a moment into the first rep, so one
+  rep short on both arms is the expected result of a gated take, not a broken one. Part 3 now
+  says so, and gives one command that reads the answer from the take (`eval gating --session
+  <take> --gate always_on --gate recorded --preroll 0 --preroll 4`): reps with pose on every
+  frame, with the watch's gate as recorded, and with a 4 s buffer. The same correction is in
+  Part 5, the sheet, the troubleshooting table, `docs/howto/pilot-recording.md` §2,
+  `docs/howto/bench.md` §9 and `docs/recording-protocol.md` step 7.
+- **Where a take is.** Under `data/team/` of the clone the Bench runs from (`TEAM_ROOT` in
+  `formcoach.io.recorder` is relative to the package, which `uv sync` installs editable). The
+  page shows the path from `data/team/` on and the whole path on hover. The folder is
+  gitignored, so git never lists it, and it is not in another clone or on another computer
+  until Part 9 copies it. Part 3 has a step for this now.
+- Docs only. The command was run on a generated take (fake scene, a watch that opens late)
+  and on Robert's trial take.
+
+### What the trial take shows (one take, one person; not a result for the paper)
+- IMU 50.0 Hz, 0 dropped, clock fit `envelope` with a residual of 1.4 ms: the link and the
+  clock are fine.
+- **The missing rep is the first one, and the gate is the cause.** He stood still for 6.2 s,
+  the first curl reached its top at 6.8 s and the watch opened the gate at 6.83 s, 0.6 s
+  after the movement began. The counter started at the top of rep 1, never saw its start, and
+  counted from rep 2 on both arms.
+- Replays of the take, rep events of both arms together (20 were done): pose on every frame
+  19, the recorded gate 18, the recorded gate with a 2 s or a 4 s buffer 20.
+- **Pose on every frame also misses a first rep (left arm).** A new take starts the counter at
+  its default thresholds (bent below 60 degrees, straight above 150) and it learns the
+  person's range from the first movement. His straight arm reads 147 to 151 degrees and the
+  top of his curl 90 to 97, so the first rep is the one the counter learns on. With the
+  buffer the first rep is counted on both arms, but only its lowering half (0.5 s), and it is
+  judged "too fast" (and "swing" on the left): a cue on rep 1 that the person did not earn.
+- 6 of the 18 counted reps drew `CURL_SWING` and 1 `CURL_TOO_FAST` in a set labelled clean.
+  Not known yet whether the reps did swing or the webcam thresholds are too tight.
+- `summary.latency_ms_median` is empty: no coach page confirmed a cue during the take (the
+  page was closed, hidden or minimised). The block takes need it visible.
+- The kit reported firmware **1.1.1** and has no kit label. Its address ends `BB:69`, which
+  `docs/devices.md` lists as K5 on 1.1.2. 1.1.2 only changes the Bluetooth name, so the data
+  is not affected, but the registry and the kit disagree.
+
+### Next
+- **Robert:** carry on with Parts 4 to 9. Before the block takes: coach page open and
+  visible; say whether the trial reps swung; look at **Device health** for the firmware
+  version and set the kit label.
+- **After the block takes:** decide from them, not from this one take, whether the counter's
+  first rep after a reset needs work before the demo (a warm-up rep after starting the Bench
+  or resetting the counters avoids it meanwhile), and whether the swing threshold moves.
+- A take from 2026-11-18 (`20261118-175101`, 15 reps expected, 7 and 4 counted) is also under
+  `data/team/S1/`. `make eval-pilot` reads every take there: Robert decides whether it stays.
+
+### Open questions
+- Did the trial reps swing, or is `CURL_SWING` too sensitive for the webcam?
+- Which board is the kit with the address ending `BB:69`, and why does it report 1.1.1?
+- Does the 2026-11-18 take belong in the pilot tables?
+
+### Blockers
+- None.
+
+---
+
 ## 2026-12-05 — Pilot day, Part 3: the Windows clone's environment was replaced from WSL (Claude Code with Robert)
 
 PR #32 (the live frame buffer, entry below) is merged. Robert reached Part 3 of

@@ -132,7 +132,21 @@ It prints `FormCoach Bench (camera 0): http://localhost:8010/lab` and opens the 
   **Start after** 10 s, **tick** "Stop 5 s after the gate closes". **● Record set**, walk
   to your mark, 10 curls, weights down. It stops by itself. **True reps** `10`,
   **Keep take**.
-- [ ] The session check under the panel says "no problems".
+- [ ] Read the session check under the panel and copy it into the sheet. Two results are
+  fine, carry on with either:
+  - "✓ Session check: no problems".
+  - One rep short on **both** arms: `left arm reps 9 != expected 10` and the same line for
+    the right arm. The camera only counts while the gate is open, and the watch opens the
+    gate a moment into the first rep, so that rep is not counted. This is what the block
+    takes measure and what the frame buffer (Part 6b) is for. The take is good.
+
+  Paste the lines into the session with Claude if the count is more than two short, if the
+  two arms differ, or if the check names the IMU rate or dropped samples.
+- [ ] Find the take's folder. The page shortens its path: hover over it to read the whole
+  path. The folder is in the clone the Bench was started from, on this laptop: `dir
+  data\team\S1` in a PowerShell window in that clone lists it. `data\team\` is gitignored,
+  so `git status` never shows a take and no take is ever pushed. A take is not in the WSL
+  clone, and not on any other computer, until Part 9 copies it.
 - [ ] Open `data\team\S1\<id>\meta.json` and write three values in the sheet:
   `clock.method` (expect `envelope`), `clock.residual_ms`, `summary.latency_ms_median`.
 - [ ] In a second PowerShell window, replay the take. Its per-arm reps and faults are the
@@ -141,6 +155,27 @@ It prints `FormCoach Bench (camera 0): http://localhost:8010/lab` and opens the 
   ```powershell
   uv run formcoach demo --session data\team\S1\<id> --headless
   ```
+- [ ] Only if the check said a rep was missing: ask the take where the rep went (a few
+  seconds, no camera or watch needed; the take holds the pose of every frame).
+
+  ```powershell
+  uv run formcoach eval gating --session data\team\S1\<id> --gate always_on --gate recorded --preroll 0 --preroll 4 --out "$env:TEMP\trial_gating.md"
+  ```
+
+  It prints three rows. `reps` counts both arms together, so ten curls with both arms are 20.
+
+  | Row | What it is |
+  |---|---|
+  | `always_on` | pose on every frame, no gate |
+  | `recorded`, `preroll_s` 0 | the watch's gate as it was in the take (what you saw) |
+  | `recorded`, `preroll_s` 4 | the same gate with a 4 s frame buffer |
+
+  `recorded` two below `always_on`: the gate cost the first rep on both arms, as expected;
+  if the last row is higher again, the buffer recovers it. `always_on` at 19: the counter
+  learns your range of motion from the first movement after a reset, so it can miss the
+  first rep of a take on one arm even with the camera on. That is known, carry on.
+  `always_on` at 18 or lower is a tuning matter (framing, thresholds): paste the three rows
+  into the session with Claude before the block takes.
 
 **If the watch will not connect or shows no IMU rate, stop here** and paste the link log and
 the terminal output into the session with Claude. Everything below except Part 8 needs the
@@ -191,7 +226,9 @@ For each exercise:
 - [ ] Read the check under the panel and tick the exercise in the sheet.
 
 Count your reps. If you did 29 or 31, type what you did. A count on the screen that is off
-by a few is a result: keep the take and say what you saw in the sheet. An IMU rate far from
+by a few is a result: keep the take and say what you saw in the sheet. With three sets, up
+to one rep short per set on both arms (27 to 29 of 30) is the gate opening a moment into
+each set's first rep (Part 3). An IMU rate far from
 50 Hz, or dropped samples, means the link was poor: move the laptop closer and redo that take.
 
 ## Part 6. The four fault sets and the idle take
@@ -388,6 +425,8 @@ Laptop clock resolution (Part 1):
 Camera distance (m) / lens height (m):
 Bench: device health rate (Hz) / drops:
 Trial take: clock.method / clock.residual_ms / summary.latency_ms_median:
+  session check (no problems, or its lines):
+  if a rep was missing, reps in the three rows (always_on / recorded / recorded + 4 s):
 Block takes kept:   curl [ ]  press [ ]  raise [ ]  squat [ ]
   counts on screen vs true reps, anything odd:
 Fault sets kept:    curl [ ]  press [ ]  raise [ ]  squat [ ]
@@ -412,6 +451,8 @@ Anything that did not behave as written:
 
 | Symptom | What to do |
 |---|---|
+| Session check: `left arm reps 9 != expected 10`, and the same for the right arm | the gate opened a moment into the first rep; the take is good (Part 3 has a command that confirms it from the take) |
+| The kept take is not in the folder you are looking at | hover over the path on the page for the whole path. It is under `data\team\` of the clone the Bench runs from, on this laptop; that folder is gitignored and is not in any other clone |
 | PowerShell: `failed to remove file ...\.venv\lib64: Access is denied` | `uv` was run in this folder from WSL and left a Linux environment. In a WSL shell: `rm -rf /mnt/c/Users/<you>/<path-to-clone>/.venv`. Then in PowerShell run the `uv sync …` line of Part 1 again (the pose model in `models/` is kept) |
 | WSL: `formcoach bench needs the bench extra` in the Windows folder | the same cause: do not run the Bench from WSL (no camera, no Bluetooth). Fix as in the row above and use PowerShell |
 | `cannot serve on 127.0.0.1:8010` | another Bench is running: stop it, or add `--http-port 8011` |
