@@ -170,10 +170,12 @@ It prints `FormCoach Bench (camera 0): http://localhost:8010/lab` and opens the 
   | `recorded`, `preroll_s` 0 | the watch's gate as it was in the take (what you saw) |
   | `recorded`, `preroll_s` 4 | the same gate with a 4 s frame buffer |
 
-  `always_on` 20 and `recorded` 18: the gate cost the first rep, as expected; if the last
-  row is back at 20, the buffer recovers it. `always_on` below 20: the rep counter missed a
-  rep with the camera on the whole time, which is a tuning matter (framing, thresholds):
-  paste the three rows into the session with Claude before the block takes.
+  `recorded` two below `always_on`: the gate cost the first rep on both arms, as expected;
+  if the last row is higher again, the buffer recovers it. `always_on` at 19: the counter
+  learns your range of motion from the first movement after a reset, so it can miss the
+  first rep of a take on one arm even with the camera on. That is known, carry on.
+  `always_on` at 18 or lower is a tuning matter (framing, thresholds): paste the three rows
+  into the session with Claude before the block takes.
 
 **If the watch will not connect or shows no IMU rate, stop here** and paste the link log and
 the terminal output into the session with Claude. Everything below except Part 8 needs the
