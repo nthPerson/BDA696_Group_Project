@@ -9,6 +9,43 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — `formcoach session set-reps`: a take's true reps can be set after Keep (Claude Code with Robert)
+
+Robert recorded the Part 6 fault sets and a second squat block take on the Windows laptop
+(not copied to the Linux clone yet, so not read). He kept the curl, press and raise fault sets
+with **True reps** empty. His tuning panel showed no Frame buffer group: that clone had not
+been pulled since the frame buffer was merged.
+
+### What changed
+- **`uv run formcoach session set-reps data/team/<S#>/<id> <reps>`** (`formcoach.app.capture.
+  set_true_reps`): sets `expected_reps` in the take's `meta.json` and the `reps` column of its
+  line in `sets.csv`, appends `{field, old, new, at}` to `meta.json` `label_edits`, and prints
+  the session check. Nothing else in the take is touched. It refuses a folder that is not a
+  Bench take, an idle take, a negative count and a `sets.csv` with an unknown header. A new
+  `meta.json` key, no schema change. Tried on a copy of the squat block take.
+- Docs: `docs/howto/bench.md` §4, `docs/recording-protocol.md` step 6, and two rows in the
+  troubleshooting table of `docs/pilot-day.md` (the missing count; the tuning panel without
+  the Frame buffer group).
+- `make lint test`: ruff clean, the Python and JS tests pass (4 new tests).
+
+### Next
+- **Robert, in PowerShell on the Windows laptop:** stop the Bench, `git pull`, then
+  `set-reps … 10` for the curl, press and raise fault sets (the count per arm he did), start
+  the Bench again and reload the pages (Ctrl+F5): the tuning panel then has **Frame buffer**.
+  Part 6b with the slider at 2 s first, then Part 7.
+- Copy the new takes to the Linux clone when convenient; Claude reads the fault sets and the
+  second squat take (one set with the dumbbells at the chest, two with them at the sides: he
+  saw the gate work much better at the sides).
+
+### Open questions
+- He saw the raise rules cue on good reps (as in the block take: `RAISE_OVER` on 60 of 63).
+  Raise, press and squat still use the design limits, not webcam ones (ADR-0033).
+
+### Blockers
+- None.
+
+---
+
 ## 2026-12-05 — Pilot day, Part 5: the four block takes are recorded and read (Claude Code with Robert)
 
 Robert recorded the four block takes (three sets of ten, about 30 s rest, kit K5 on firmware

@@ -1281,6 +1281,26 @@ def session_check(session_dir: Annotated[Path, typer.Argument(help="data/team/<S
         raise typer.Exit(1)
 
 
+@session_app.command("set-reps")
+def session_set_reps(
+    session_dir: Annotated[Path, typer.Argument(help="A kept Bench take: data/team/<S#>/<id>")],
+    reps: Annotated[int, typer.Argument(help="Reps you did, per arm (10 for a set of 10).")],
+) -> None:
+    """Set a kept take's true rep count afterwards (True reps left empty or typed wrong at
+    Keep): meta.json and sets.csv, with a note of the change. Then shows the session check."""
+    from formcoach.app.capture import set_true_reps
+    from formcoach.io import session_check as sc
+
+    try:
+        change = set_true_reps(session_dir, reps)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(2) from exc
+    was = "empty" if change["old"] is None else change["old"]
+    console.print(f"[green]true reps[/] of {session_dir}: {was} -> {change['new']}")
+    console.print(sc.format_report(sc.check(session_dir)))
+
+
 @device_app.command("check")
 def device_check(
     port: Annotated[str, typer.Option(help="Serial port: COM5, /dev/ttyACM0, /dev/cu.usbmodem*")],

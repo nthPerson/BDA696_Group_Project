@@ -7,14 +7,15 @@ from __future__ import annotations
 import csv
 import json
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from formcoach.app.capture import SETS_HEADER, TakeLabels
+from formcoach.app.capture import SETS_HEADER, TakeLabels, set_true_reps
 from formcoach.app.session import LiveSession
-from formcoach.io import protocol
+from formcoach.io import protocol, session_check
 from formcoach.io.source import SISample
 from formcoach.pose.store import read_pose
 from formcoach.rules.engine import WEBCAM_RULES, RuleEngine
@@ -811,3 +812,108 @@ def test_a_take_recorded_without_keep_log_writes_every_frame(tmp_path):
     assert len(pd.read_parquet(folder / "frames.parquet")) == 90
     assert len(read_pose(folder / "pose.parquet").t) == 90
     assert (read_events(folder)["kind"] == "rep").any()
+
+
+def _kept_take(tmp_path, *, true_reps=None, **label_kw):
+    rig = Rig(exercise=label_kw.get("exercise", "curl"))
+    rig.session.start_capture(labels(**label_kw))
+    rig.run(1.0)
+    rig.session.stop_capture()
+    return Path(rig.session.keep_capture(true_reps=true_reps, root=tmp_path)["dir"])
+
+
+def _sets_rows(folder: Path) -> list[list[str]]:
+    with (folder.parent / "sets.csv").open(newline="", encoding="utf-8") as f:
+        return list(csv.reader(f))
+
+
+def test_true_reps_can_be_set_after_keep(tmp_path):
+    folder = _kept_take(tmp_path, form="partial", notes="forgot the count")
+    before = {p.name: p.read_bytes() for p in folder.iterdir() if p.name != "meta.json"}
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert meta["expected_reps"] is None and "label_edits" not in meta
+    assert _sets_rows(folder)[1][3] == ""
+
+    out = set_true_reps(folder, 10, when=datetime(2026, 12, 5, 23, 0, 0))
+
+    assert out == {"old": None, "new": 10}
+    after = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert after["expected_reps"] == 10
+    assert after["label_edits"] == [
+        {"field": "expected_reps", "old": None, "new": 10, "at": "2026-12-05T23:00:00"}
+    ]
+    # nothing else in meta.json changed, and no other file was touched
+    assert {k: v for k, v in after.items() if k not in ("expected_reps", "label_edits")} == {
+        k: v for k, v in meta.items() if k != "expected_reps"
+    }
+    assert {p.name: p.read_bytes() for p in folder.iterdir() if p.name != "meta.json"} == before
+    assert _sets_rows(folder) == [
+        SETS_HEADER,
+        [folder.name, "curl", "partial", "10", "forgot the count", "both"],
+    ]
+    # the session check now compares with it (a 1 s synthetic take has no reps)
+    assert session_check.check(folder)["expected_reps"] == 10
+
+    # a second change is appended, not overwritten
+    set_true_reps(folder, 9, when=datetime(2026, 12, 5, 23, 5, 0))
+    again = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert [(e["old"], e["new"]) for e in again["label_edits"]] == [(None, 10), (10, 9)]
+    assert _sets_rows(folder)[1][3] == "9"
+
+
+def test_set_true_reps_keeps_other_lines_and_adds_a_missing_one(tmp_path):
+    folder = _kept_take(tmp_path)
+    sets = folder.parent / "sets.csv"
+    # an older five-column file that does not list this take
+    sets.write_text(
+        "session_id,exercise,form,reps,notes\n20261106-141500,curl,clean,10,camera 2.5 m\n",
+        encoding="utf-8",
+    )
+    set_true_reps(folder, 12)
+    assert _sets_rows(folder) == [
+        SETS_HEADER,
+        ["20261106-141500", "curl", "clean", "10", "camera 2.5 m", ""],
+        [folder.name, "curl", "clean", "12", "", "both"],
+    ]
+
+
+def test_set_true_reps_refuses_what_is_not_a_countable_take(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        set_true_reps(tmp_path / "nothing", 10)
+
+    folder = _kept_take(tmp_path)
+    with pytest.raises(ValueError, match="0 or more"):
+        set_true_reps(folder, -1)
+
+    # an unknown sets.csv header: refused before meta.json is written
+    (folder.parent / "sets.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected header"):
+        set_true_reps(folder, 10)
+    assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["expected_reps"] is None
+
+    # a folder without the Bench's arm label (formcoach record)
+    plain = tmp_path / "S9" / "20261101-100000"
+    plain.mkdir(parents=True)
+    (plain / "meta.json").write_text(json.dumps({"exercise": "curl"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="not a Bench take"):
+        set_true_reps(plain, 10)
+
+    idle = _kept_take(tmp_path, subject="S3", exercise="idle")
+    with pytest.raises(ValueError, match="idle"):
+        set_true_reps(idle, 10)
+
+
+def test_cli_session_set_reps(tmp_path):
+    from typer.testing import CliRunner
+
+    from formcoach.cli import app
+
+    folder = _kept_take(tmp_path)
+    result = CliRunner().invoke(app, ["session", "set-reps", str(folder), "10"])
+    assert result.exit_code == 0, result.output
+    assert "empty -> 10" in result.output
+    assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["expected_reps"] == 10
+
+    result = CliRunner().invoke(app, ["session", "set-reps", str(tmp_path / "nope"), "10"])
+    assert result.exit_code == 2
+    assert "no meta.json" in result.output

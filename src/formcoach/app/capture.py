@@ -22,6 +22,10 @@ the session calls only when the operator keeps the take. The folder follows
   2026-12-01);
 - one line appended to ``<root>/<subject>/sets.csv``.
 
+:func:`set_true_reps` sets the operator's rep count of a kept take afterwards (``formcoach
+session set-reps``), in ``meta.json`` and in ``sets.csv``, and notes the change in ``meta.json``
+``label_edits``.
+
 **One time base.** ``t`` in every file is seconds since the take's ``t0_mono`` on the session's
 laptop clock: frames by their ``Snapshot.t_mono``, IMU samples by mapping device time onto the
 laptop clock (:func:`formcoach.io.clock.fit_device_clock`), events by their time on the laptop
@@ -506,12 +510,79 @@ def _save_warnings(folder: Path, warnings: list[str]) -> None:
     path = folder / "meta.json"
     meta = json.loads(path.read_text(encoding="utf-8"))
     meta["warnings"] = list(warnings)
+    _write_meta(path, meta)
+
+
+def _write_meta(path: Path, meta: dict) -> None:
+    """Write ``meta`` to ``path`` through a temporary file renamed into place."""
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_text(json.dumps(meta, indent=2, default=str), "utf-8")
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def set_true_reps(folder: Path, true_reps: int, *, when: datetime | None = None) -> dict:
+    """Set the operator's rep count of a kept Bench take after the fact: for a take whose
+    **True reps** field was left empty at Keep, or typed wrong.
+
+    ``true_reps`` is the count *per arm*, as at Keep (10 for a set of 10 with both arms; the
+    squats done for squat). It becomes ``meta.json`` ``expected_reps`` and the ``reps`` column
+    of the take's line in ``<subject>/sets.csv`` (the line is added when the file has none for
+    this take; an older five-column file is upgraded as at Keep). The change is appended to
+    ``meta.json`` ``label_edits`` as ``{"field": "expected_reps", "old", "new", "at"}``
+    (``at``: ``when``, default now, local time, ISO 8601), so a count typed afterwards can be
+    told from one typed at Keep. Nothing else in the take is touched.
+
+    Returns ``{"old": <previous count or None>, "new": <count>}``.
+
+    Raises:
+        FileNotFoundError: ``folder`` has no ``meta.json``.
+        ValueError: the folder is not a Bench take (no ``arm`` label in ``meta.json``), it is
+            an ``idle`` take (it has no reps), ``true_reps`` is negative, or ``sets.csv`` has
+            a header this code does not know (``meta.json`` is then left as it was).
+    """
+    folder = Path(folder)
+    path = folder / "meta.json"
+    if not path.exists():
+        raise FileNotFoundError(f"{folder} has no meta.json")
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    if "arm" not in meta:
+        raise ValueError(f"{folder} is not a Bench take (meta.json has no arm label)")
+    if meta.get("exercise") == "idle":
+        raise ValueError(f"{folder} is an idle take: it has no reps to count")
+    new = int(true_reps)
+    if new < 0:
+        raise ValueError(f"true reps must be 0 or more, not {new}")
+    sets_path = folder.parent / "sets.csv"
+    rows = _read_sets(sets_path)  # before anything is written: an unknown header stops here
+    old = meta.get("expected_reps")
+    meta["expected_reps"] = new
+    at = (when or datetime.now()).isoformat(timespec="seconds")
+    edit = {"field": "expected_reps", "old": old, "new": new, "at": at}
+    meta["label_edits"] = [*meta.get("label_edits", []), edit]
+    _write_meta(path, meta)
+
+    labels = meta.get("labels") or {}
+    body = [r + [""] * (len(SETS_HEADER) - len(r)) for r in rows[1:]]
+    mine = [r for r in body if r[0] == folder.name]
+    if mine:
+        for r in mine:
+            r[3] = str(new)
+    else:
+        body.append(
+            [folder.name, str(meta.get("exercise", "")), str(labels.get("form", "")), str(new),
+             str(labels.get("notes", "")), str(meta.get("arm", ""))]
+        )  # fmt: skip
+    tmp = sets_path.with_name(sets_path.name + ".tmp")
+    try:
+        with tmp.open("w", newline="", encoding="utf-8") as f:
+            csv.writer(f, lineterminator="\n").writerows([SETS_HEADER, *body])
+        os.replace(tmp, sets_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"old": old, "new": new}
 
 
 def _clock_segments(t_device: np.ndarray) -> np.ndarray:

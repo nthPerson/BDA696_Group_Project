@@ -456,6 +456,8 @@ Anything that did not behave as written:
 | PowerShell: `failed to remove file ...\.venv\lib64: Access is denied` | `uv` was run in this folder from WSL and left a Linux environment. In a WSL shell: `rm -rf /mnt/c/Users/<you>/<path-to-clone>/.venv`. Then in PowerShell run the `uv sync …` line of Part 1 again (the pose model in `models/` is kept) |
 | WSL: `formcoach bench needs the bench extra` in the Windows folder | the same cause: do not run the Bench from WSL (no camera, no Bluetooth). Fix as in the row above and use PowerShell |
 | `cannot serve on 127.0.0.1:8010` | another Bench is running: stop it, or add `--http-port 8011` |
+| **True reps** was left empty, or typed wrong, when a take was kept | no need to record it again. In PowerShell, in the clone: `uv run formcoach session set-reps data\team\S1\<id> 10` (reps per arm). `dir data\team\S1` lists the ids; `type data\team\S1\sets.csv` shows which take is which |
+| The tuning panel has no **Frame buffer** group, or `bench --help` has no `--preroll` | the clone is older than the frame buffer. Stop the Bench (Ctrl+C), `git pull`, start it again, and reload the pages with Ctrl+F5. Takes already kept are not touched |
 | The console reads about 15 fps instead of 30 | plug the laptop in (the squat block take, recorded on battery, ran at 16 frames/s) and check the light; a webcam halves its frame rate in dim light |
 | No camera, or a black one | try `--camera 1`; check Windows camera permissions; close Teams and Zoom |
 | Kit not in the scan list | one Bluetooth client per kit: close the BLE viewer and any other `formcoach`; switch the kit off and on |

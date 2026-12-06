@@ -94,7 +94,8 @@ counted. It measures how often the gate wakes when you are not exercising.
    rate and drops.
 6. Type **True reps**: what you actually did, per arm (10 for a set of 10 with both arms), not
    what the software counted. Press **Keep take**, or **Discard** for a false start (nothing is
-   written until Keep).
+   written until Keep). Forgot the count, or typed it wrong? Do not record the set again: `uv
+   run formcoach session set-reps data/team/<S#>/<id> 10` sets it afterwards.
 7. Read the check under the panel. "✓ Session check: no problems" is what you want. A problem
    line such as `left arm reps 9 != expected 10` means the software counted differently. One
    rep short on both arms, with the gate source **Watch**, is the gate opening a moment into
