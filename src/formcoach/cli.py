@@ -1301,6 +1301,25 @@ def session_set_reps(
     console.print(sc.format_report(sc.check(session_dir)))
 
 
+@session_app.command("set-form")
+def session_set_form(
+    session_dir: Annotated[Path, typer.Argument(help="A kept Bench take: data/team/<S#>/<id>")],
+    form: Annotated[
+        str, typer.Argument(help="clean | partial | no_lockout | bent_elbow | shallow")
+    ],
+) -> None:
+    """Set a kept take's Form label afterwards (a fault set kept as `clean`): meta.json and
+    sets.csv, with a note of the change."""
+    from formcoach.app.capture import set_form
+
+    try:
+        change = set_form(session_dir, form)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[bold red]{exc}[/]")
+        raise typer.Exit(2) from exc
+    console.print(f"[green]form[/] of {session_dir}: {change['old']} -> {change['new']}")
+
+
 @device_app.command("check")
 def device_check(
     port: Annotated[str, typer.Option(help="Serial port: COM5, /dev/ttyACM0, /dev/cu.usbmodem*")],

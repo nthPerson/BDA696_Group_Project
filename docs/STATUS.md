@@ -9,37 +9,68 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
-## 2026-12-05 — `formcoach session set-reps`: a take's true reps can be set after Keep (Claude Code with Robert)
+## 2026-12-05 — Pilot day, Part 6 read; a kept take's true reps and form can be set afterwards (Claude Code with Robert)
 
-Robert recorded the Part 6 fault sets and a second squat block take on the Windows laptop
-(not copied to the Linux clone yet, so not read). He kept the curl, press and raise fault sets
-with **True reps** empty. His tuning panel showed no Frame buffer group: that clone had not
-been pulled since the frame buffer was merged.
+Robert recorded a second squat block take, the four fault sets and the idle take, and copied
+them to the Linux clone. The curl, press and raise fault sets were kept with **True reps**
+empty, and all four with **Form** on `clean`. His tuning panel showed no Frame buffer group:
+the Windows clone had not been pulled since the frame buffer was merged.
 
 ### What changed
-- **`uv run formcoach session set-reps data/team/<S#>/<id> <reps>`** (`formcoach.app.capture.
-  set_true_reps`): sets `expected_reps` in the take's `meta.json` and the `reps` column of its
-  line in `sets.csv`, appends `{field, old, new, at}` to `meta.json` `label_edits`, and prints
-  the session check. Nothing else in the take is touched. It refuses a folder that is not a
-  Bench take, an idle take, a negative count and a `sets.csv` with an unknown header. A new
-  `meta.json` key, no schema change. Tried on a copy of the squat block take.
-- Docs: `docs/howto/bench.md` §4, `docs/recording-protocol.md` step 6, and two rows in the
-  troubleshooting table of `docs/pilot-day.md` (the missing count; the tuning panel without
-  the Frame buffer group).
-- `make lint test`: ruff clean, the Python and JS tests pass (4 new tests).
+- **`uv run formcoach session set-reps <take> <reps>`** and **`… session set-form <take>
+  <form>`** (`formcoach.app.capture.set_true_reps`, `set_form`): set `expected_reps` or
+  `labels.form` in the take's `meta.json` and the matching column of its line in `sets.csv`,
+  and append `{field, old, new, at}` to `meta.json` `label_edits`. Nothing else in a take is
+  touched. A new `meta.json` key, no schema change. `set-reps` prints the session check.
+- Applied in the Linux clone to the four fault sets: 10 reps for curl, press and raise (the
+  runbook's count; Robert to correct if he did otherwise) and the forms `partial`,
+  `no_lockout`, `bent_elbow`, `shallow`. **The Windows laptop's copies are not corrected
+  yet**; copying `S1` across again before they are would undo this.
+- Docs: `docs/howto/bench.md` §4, `docs/recording-protocol.md` step 6, two rows in the
+  troubleshooting table of `docs/pilot-day.md` (labels; a tuning panel without the Frame
+  buffer group).
+- `make lint test`: ruff clean, the Python and JS tests pass (6 new tests).
+
+### What the new takes show (one person; not yet the report's tables)
+All six: 50.0 Hz, 0 dropped, about 30 frames/s (laptop plugged in: the 16 frames/s of the
+first squat take were the battery).
+
+- **Second squat block (`…-225105`): the gate depends on where the weights are held.** Set 1
+  with the dumbbells at the chest: the counter finds 10 with pose on every frame, 1 with the
+  watch's gate. Sets 2 and 3 with them at the sides: 10 and 12 with pose on every frame, 9
+  and 11 with the gate (the first squat of each set is lost, as for curl).
+- **Every rule fired on its fault** (counts with the recorded gate, which was open
+  throughout curl, press and raise):
+
+  | Fault set | Reps counted, L / R (10 done) | Reps with the intended cue | Same cue on clean block reps |
+  |---|---|---|---|
+  | curl, partial range | 7 / 10 | `CURL_PARTIAL_ROM` 13 of 17 | 0 of 54 |
+  | press, no lockout | 8 / 7 | `PRESS_NO_LOCKOUT` 15 of 15 | 14 of 61 |
+  | raise, bent elbow | 10 / 10 | `RAISE_BENT_ELBOW` 20 of 20 | 7 of 63 |
+  | squat, shallow | 4 (5 with pose on every frame) | `SQUAT_SHALLOW` 4 of 4 | 2 of 21 (second block) |
+
+  Partial and shallow reps are small movements, and the counter misses some of them.
+- **Curl, for the demo:** partial reps read `elbow_min` 109 to 128 degrees, every clean curl
+  so far at most 102, and the limit is 115. A limit of 106 would have flagged all 17 partial
+  reps and none of the 92 clean ones. The partial reps were quick (0.4 to 1.1 s measured), so
+  `CURL_TOO_FAST` fired on 12 of them as well.
+- **Idle take (126 s of walking, picking up, drinking, typing):** the gate opened 3 times,
+  for 34 s in all (26% of the take).
 
 ### Next
-- **Robert, in PowerShell on the Windows laptop:** stop the Bench, `git pull`, then
-  `set-reps … 10` for the curl, press and raise fault sets (the count per arm he did), start
-  the Bench again and reload the pages (Ctrl+F5): the tuning panel then has **Frame buffer**.
-  Part 6b with the slider at 2 s first, then Part 7.
-- Copy the new takes to the Linux clone when convenient; Claude reads the fault sets and the
-  second squat take (one set with the dumbbells at the chest, two with them at the sides: he
-  saw the gate work much better at the sides).
+- **Robert, in PowerShell on the Windows laptop:** stop the Bench, `git pull`, run the seven
+  `set-reps` / `set-form` lines (in the chat, and derivable from the table above), start the
+  Bench again and reload the pages with Ctrl+F5: the tuning panel then has **Frame buffer**.
+- Part 6b with the slider at 2 s first. Part 7 with two tuning values for the demo:
+  `CURL_SWING: upper_arm_trunk_drift` 48 and `CURL_PARTIAL_ROM: elbow_min` 106, partial reps
+  done slowly. Both are chosen on his own takes: demo settings, not results.
+- **Claude, once Part 9 is done:** the pilot table scored against the true counts and the
+  sets, the fault-set table, `make eval-pilot`, the seven `[TBD]`s of the paper.
 
 ### Open questions
-- He saw the raise rules cue on good reps (as in the block take: `RAISE_OVER` on 60 of 63).
+- He saw the raise rules cue on good reps (`RAISE_OVER` on 60 of 63 in the block take).
   Raise, press and squat still use the design limits, not webcam ones (ADR-0033).
+- Did he do 10 reps per arm in the curl, press and raise fault sets?
 
 ### Blockers
 - None.

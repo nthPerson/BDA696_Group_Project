@@ -99,7 +99,9 @@ changed while recording.
 **True reps left empty, or typed wrong?** Nothing needs recording again. On the computer that holds the take:
 `uv run formcoach session set-reps data/team/<S#>/<id> 10` (the count per arm, as at Keep). It sets
 `expected_reps` in `meta.json` and the `reps` column of the take's line in `sets.csv`, notes the change in
-`meta.json` `label_edits` (old value, new value, when) and prints the session check.
+`meta.json` `label_edits` (old value, new value, when) and prints the session check. A fault set kept with
+**Form** still on `clean` is corrected the same way: `uv run formcoach session set-form data/team/<S#>/<id>
+partial` (`clean`, `partial`, `no_lockout`, `bent_elbow` or `shallow`).
 
 The folder holds `imu.parquet`, `pose.parquet`, `events.parquet`, `frames.parquet` and `meta.json` (labels,
 `clock` fit with `residual_ms` and `segments`, `rules` and `rules_doc`, overrides, gate source, `source` (link

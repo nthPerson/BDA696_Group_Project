@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from formcoach.app.capture import SETS_HEADER, TakeLabels, set_true_reps
+from formcoach.app.capture import SETS_HEADER, TakeLabels, set_form, set_true_reps
 from formcoach.app.session import LiveSession
 from formcoach.io import protocol, session_check
 from formcoach.io.source import SISample
@@ -917,3 +917,40 @@ def test_cli_session_set_reps(tmp_path):
     result = CliRunner().invoke(app, ["session", "set-reps", str(tmp_path / "nope"), "10"])
     assert result.exit_code == 2
     assert "no meta.json" in result.output
+
+
+def test_form_can_be_set_after_keep_and_reps_and_form_keep_each_other(tmp_path):
+    folder = _kept_take(tmp_path, notes="fault set")
+    set_true_reps(folder, 10, when=datetime(2026, 12, 5, 23, 0, 0))
+    out = set_form(folder, "partial", when=datetime(2026, 12, 5, 23, 1, 0))
+    assert out == {"old": "clean", "new": "partial"}
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert meta["labels"]["form"] == "partial" and meta["expected_reps"] == 10
+    assert meta["label_edits"] == [
+        {"field": "expected_reps", "old": None, "new": 10, "at": "2026-12-05T23:00:00"},
+        {"field": "form", "old": "clean", "new": "partial", "at": "2026-12-05T23:01:00"},
+    ]
+    assert _sets_rows(folder) == [
+        SETS_HEADER,
+        [folder.name, "curl", "partial", "10", "fault set", "both"],
+    ]
+
+    with pytest.raises(ValueError, match="form must be one of"):
+        set_form(folder, "sloppy")
+    # an idle take has no reps but can carry a form label
+    idle = _kept_take(tmp_path, subject="S3", exercise="idle")
+    set_form(idle, "clean")
+    assert _sets_rows(idle)[1][2:4] == ["clean", ""]
+
+
+def test_cli_session_set_form(tmp_path):
+    from typer.testing import CliRunner
+
+    from formcoach.cli import app
+
+    folder = _kept_take(tmp_path)
+    result = CliRunner().invoke(app, ["session", "set-form", str(folder), "shallow"])
+    assert result.exit_code == 0, result.output
+    assert "clean -> shallow" in result.output
+    result = CliRunner().invoke(app, ["session", "set-form", str(folder), "wobbly"])
+    assert result.exit_code == 2

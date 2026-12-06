@@ -22,9 +22,9 @@ the session calls only when the operator keeps the take. The folder follows
   2026-12-01);
 - one line appended to ``<root>/<subject>/sets.csv``.
 
-:func:`set_true_reps` sets the operator's rep count of a kept take afterwards (``formcoach
-session set-reps``), in ``meta.json`` and in ``sets.csv``, and notes the change in ``meta.json``
-``label_edits``.
+:func:`set_true_reps` and :func:`set_form` set the operator's rep count and the form label
+of a kept take afterwards (``formcoach session set-reps`` / ``set-form``), in ``meta.json``
+and in ``sets.csv``, and note the change in ``meta.json`` ``label_edits``.
 
 **One time base.** ``t`` in every file is seconds since the take's ``t0_mono`` on the session's
 laptop clock: frames by their ``Snapshot.t_mono``, IMU samples by mapping device time onto the
@@ -543,38 +543,62 @@ def set_true_reps(folder: Path, true_reps: int, *, when: datetime | None = None)
             an ``idle`` take (it has no reps), ``true_reps`` is negative, or ``sets.csv`` has
             a header this code does not know (``meta.json`` is then left as it was).
     """
-    folder = Path(folder)
+    new = int(true_reps)
+    if new < 0:
+        raise ValueError(f"true reps must be 0 or more, not {new}")
+    return _edit_label(Path(folder), "expected_reps", new, when)
+
+
+def set_form(folder: Path, form: str, *, when: datetime | None = None) -> dict:
+    """Set the **Form** label of a kept Bench take after the fact (one of :data:`FORMS`): for
+    a fault set that was kept as ``clean``. It becomes ``meta.json`` ``labels.form`` and the
+    ``form`` column of the take's line in ``<subject>/sets.csv``; the change is appended to
+    ``meta.json`` ``label_edits`` as ``{"field": "form", "old", "new", "at"}``. Otherwise as
+    :func:`set_true_reps`, which see for the files, the return value and the errors (an idle
+    take may be relabelled; an unknown form is a ``ValueError``)."""
+    if form not in FORMS:
+        raise ValueError(f"form must be one of {', '.join(FORMS)}, not {form!r}")
+    return _edit_label(Path(folder), "form", form, when)
+
+
+def _edit_label(folder: Path, field: str, new, when: datetime | None) -> dict:
+    """Shared body of :func:`set_true_reps` (``field`` ``"expected_reps"``) and
+    :func:`set_form` (``"form"``): ``meta.json`` first, then the take's line in ``sets.csv``."""
     path = folder / "meta.json"
     if not path.exists():
         raise FileNotFoundError(f"{folder} has no meta.json")
     meta = json.loads(path.read_text(encoding="utf-8"))
     if "arm" not in meta:
         raise ValueError(f"{folder} is not a Bench take (meta.json has no arm label)")
-    if meta.get("exercise") == "idle":
+    if field == "expected_reps" and meta.get("exercise") == "idle":
         raise ValueError(f"{folder} is an idle take: it has no reps to count")
-    new = int(true_reps)
-    if new < 0:
-        raise ValueError(f"true reps must be 0 or more, not {new}")
     sets_path = folder.parent / "sets.csv"
     rows = _read_sets(sets_path)  # before anything is written: an unknown header stops here
-    old = meta.get("expected_reps")
-    meta["expected_reps"] = new
+    labels = dict(meta.get("labels") or {})
+    if field == "expected_reps":
+        old = meta.get("expected_reps")
+        meta["expected_reps"] = new
+    else:
+        old = labels.get("form")
+        labels["form"] = new
+        meta["labels"] = labels
     at = (when or datetime.now()).isoformat(timespec="seconds")
-    edit = {"field": "expected_reps", "old": old, "new": new, "at": at}
+    edit = {"field": field, "old": old, "new": new, "at": at}
     meta["label_edits"] = [*meta.get("label_edits", []), edit]
     _write_meta(path, meta)
 
-    labels = meta.get("labels") or {}
+    reps = meta.get("expected_reps")
     body = [r + [""] * (len(SETS_HEADER) - len(r)) for r in rows[1:]]
     mine = [r for r in body if r[0] == folder.name]
-    if mine:
-        for r in mine:
-            r[3] = str(new)
-    else:
-        body.append(
-            [folder.name, str(meta.get("exercise", "")), str(labels.get("form", "")), str(new),
-             str(labels.get("notes", "")), str(meta.get("arm", ""))]
-        )  # fmt: skip
+    if not mine:
+        mine = [
+            [folder.name, str(meta.get("exercise", "")), "", "", str(labels.get("notes", "")),
+             str(meta.get("arm", ""))]
+        ]  # fmt: skip
+        body.extend(mine)
+    for r in mine:
+        r[2] = str(labels.get("form", ""))
+        r[3] = "" if reps is None else str(int(reps))
     tmp = sets_path.with_name(sets_path.name + ".tmp")
     try:
         with tmp.open("w", newline="", encoding="utf-8") as f:
