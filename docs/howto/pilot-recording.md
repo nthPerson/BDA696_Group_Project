@@ -61,8 +61,10 @@ Work through `docs/howto/bench.md` §9 and tick its boxes. The parts the recordi
    kit label. **Device health** shows fw 1.1.2, about 50 Hz, 0 drops.
 3. **Open coach page ↗**, move it to the second screen, press F. Click its sound chip once.
 4. Record one 10-rep curl set as a trial (§3, steps 1 to 4, with "Stop 5 s after the gate
-   closes" ticked). Keep it. The session check says "no problems". Open its `meta.json`
-   (`data/team/S1/<id>/`) and write down `clock.method` (expect `envelope`),
+   closes" ticked). Keep it. The session check says "no problems", or that both arms are one
+   rep short (the gate opened a moment into the first rep; `docs/pilot-day.md` Part 3 shows
+   how to confirm it from the take). Open its `meta.json` (`data/team/S1/<id>/`, in the
+   clone the Bench runs from; the folder is gitignored) and write down `clock.method` (expect `envelope`),
    `clock.residual_ms` and `summary.latency_ms_median`.
 
 If the watch will not connect or shows no IMU rate, stop here and tell Claude what the link

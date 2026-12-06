@@ -9,6 +9,45 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — Pilot day, Part 3: the first trial take on hardware counts 9 of 10 (Claude Code with Robert)
+
+PR #33 is merged. Robert kept the trial take of `docs/pilot-day.md` Part 3 on the Windows
+laptop (`data/team/S1/20261205-204255`). The session check reported `left arm reps 9 !=
+expected 10` and the same for the right arm, and he did not find the folder.
+
+### What changed
+- **The runbook was wrong to expect "no problems".** With the gate source Watch the camera
+  only counts while the gate is open, and the gate opens a moment into the first rep, so one
+  rep short on both arms is the expected result of a gated take, not a broken one. Part 3 now
+  says so, and gives one command that reads the answer from the take (`eval gating --session
+  <take> --gate always_on --gate recorded --preroll 0 --preroll 4`): reps with pose on every
+  frame, with the watch's gate as recorded, and with a 4 s buffer. The same correction is in
+  Part 5, the sheet, the troubleshooting table, `docs/howto/pilot-recording.md` §2,
+  `docs/howto/bench.md` §9 and `docs/recording-protocol.md` step 7.
+- **Where a take is.** Under `data/team/` of the clone the Bench runs from (`TEAM_ROOT` in
+  `formcoach.io.recorder` is relative to the package, which `uv sync` installs editable). The
+  page shows the path from `data/team/` on and the whole path on hover. The folder is
+  gitignored, so git never lists it, and it is not in another clone or on another computer
+  until Part 9 copies it. Part 3 has a step for this now.
+- Docs only. The command was run on a take generated with the fake scene and a watch that
+  opens late (the rows and columns are as the runbook describes). Robert's take was not
+  read: this session runs on another computer.
+
+### Next
+- **Robert:** run the `eval gating` line of Part 3 on the trial take and write the three
+  `reps` numbers in the sheet. `always_on` 20 with `recorded` 18 confirms the gate; `always_on`
+  below 20 means the rep counter needs tuning before the block takes (paste the rows).
+- Then Parts 4 to 9 as written.
+
+### Open questions
+- Is the missing rep of the trial take the first one (the gate)? Not confirmed until the
+  command above is run on the take.
+
+### Blockers
+- None.
+
+---
+
 ## 2026-12-05 — Pilot day, Part 3: the Windows clone's environment was replaced from WSL (Claude Code with Robert)
 
 PR #32 (the live frame buffer, entry below) is merged. Robert reached Part 3 of

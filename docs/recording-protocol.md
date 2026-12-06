@@ -96,8 +96,10 @@ counted. It measures how often the gate wakes when you are not exercising.
    what the software counted. Press **Keep take**, or **Discard** for a false start (nothing is
    written until Keep).
 7. Read the check under the panel. "✓ Session check: no problems" is what you want. A problem
-   line such as `left arm reps 9 != expected 10` means the software counted differently: if it
-   is far off, check the framing and redo the set **once**. If it is still off, keep it and say
+   line such as `left arm reps 9 != expected 10` means the software counted differently. One
+   rep short on both arms, with the gate source **Watch**, is the gate opening a moment into
+   the first rep: keep the set, there is nothing to redo. If the count is further off, or the
+   two arms differ, check the framing and redo the set **once**. If it is still off, keep it and say
    so in the `notes` of that line of `sets.csv`: a set the software miscounts is a result we
    need, not a failed recording. Fault sets may count fewer. A rate that is not 50 Hz, or
    dropped samples, means the watch link was poor: move the laptop closer and redo the set.
