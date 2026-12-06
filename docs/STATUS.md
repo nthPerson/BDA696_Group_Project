@@ -9,6 +9,82 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-05 — Pilot day, Part 5: the four block takes are recorded and read (Claude Code with Robert)
+
+Robert recorded the four block takes (three sets of ten, about 30 s rest, kit K5 on firmware
+1.1.2, camera at about 1.5 m) and copied them to the Linux clone. From now on changes go
+directly to `main` (his instruction, to save CI time); docs-only commits carry `[skip ci]`.
+
+### What the takes show (one person, one take per exercise; not yet the report's tables)
+All four: 50.0 Hz, 0 dropped samples, clock fit `envelope` with a residual of 1.5 to 2.5 ms.
+The frame buffer was off in all of them (`overrides` empty, no `gate.preroll_s` in the rules).
+Cue delay over the 148 cues the coach page confirmed in curl, press and raise: median 47 ms,
+90th percentile 62 ms, largest 63 ms (the steps of about 16 ms are the Windows clock).
+
+Reps per arm inside the three sets (30 done) and reps counted outside them, from replays of
+each take. The set windows were read off the rep timelines by Claude; nothing in a take marks
+them. `curl 215512`, `press 220129`, `raise 220704`, `squat 222331` (all `20261205-…`).
+
+| Take | Replay | Frames processed | In the sets, L / R | Outside the sets, L / R |
+|---|---|---|---|---|
+| curl | pose on every frame | 100% | 30 / 30 | 4 / 3 |
+| curl | recorded gate | 68% | 27 / 27 | 0 / 0 |
+| curl | recorded gate, 2 s buffer | 71% | 30 / 30 | 0 / 0 |
+| curl | recorded gate, 4 s buffer | 74% | 30 / 30 | 1 / 1 |
+| press | pose on every frame | 100% | 30 / 30 | 5 / 6 |
+| press | recorded gate | 68% | 30 / 30 | 1 / 0 |
+| press | recorded gate, 2 s buffer | 72% | 30 / 30 | 4 / 3 |
+| press | recorded gate, 4 s buffer | 76% | 30 / 30 | 5 / 3 |
+| raise | pose on every frame | 100% | 30 / 30 | 2 / 6 |
+| raise | recorded gate | 68% | 30 / 30 | 1 / 2 |
+| raise | recorded gate, 2 s buffer | 73% | 30 / 30 | 1 / 2 |
+| raise | recorded gate, 4 s buffer | 78% | 30 / 30 | 1 / 3 |
+| squat | pose on every frame | 100% | 27 of 30 | 0 |
+| squat | recorded gate | 40% | 7 of 30 | 0 |
+| squat | recorded gate, 2 s / 4 s buffer | 46% / 52% | 10 / 11 of 30 | 0 |
+
+- **Curl, press, raise: the gate does what it is for.** With pose on every frame the counter
+  also counts movement in the rests (picking the weights up, putting them down, lifting them
+  to the start position of a press): 26 such counts over the three takes. With the watch's
+  gate there are 4, on about two thirds of the frames.
+- **The gate's cost is the first curl of each set**, on both arms (6 of 180 counts). In press
+  and raise no rep was lost: the gate was open before the first rep ended.
+- **The buffer: 2 s is better than 4 s on these takes.** 2 s gives back every first curl and
+  adds nothing outside the sets. 4 s also counts picking the weights up before set 2. In
+  press, any buffer brings back the lift to the start position as a counted rep.
+- **Squat: the watch's gate fails.** It was closed for most of every set (open 40% of the
+  take, much of it in the rests), so 7 of 30 squats were counted. How the weights were held
+  is not recorded. The camera also ran at 16 frames/s for this whole take (30 in the other
+  three, recorded 16 minutes earlier); with pose on every frame the counter still finds 27.
+  No cue was confirmed by the coach page in this take.
+- **`eval gating` is not the right table for these takes as it stands.** It scores a gate
+  against the always-on run, so the rest movements that always-on counts appear as reps the
+  gate "missed" (13 for curl, of which 7 were never reps). The pilot table needs the typed
+  true count and the sets as its reference.
+- Rules, as expected for a webcam (ADR-0033): `CURL_SWING` on 19 of 54 clean curls
+  (`upper_arm_trunk_drift` 26 to 38 degrees, limit 35; none above 45), `RAISE_OVER` on 60 of
+  63 raises, `PRESS_NO_LOCKOUT` on 14 of 61 presses.
+
+### Next
+- **Robert:** Part 6 (fault sets and the idle take), then Part 6b with the buffer at **2 s**
+  first, then Part 7. Before 6b: `uv run formcoach bench --help` must list `--preroll`; if it
+  does not, `git pull` in PowerShell and restart the Bench. The slider is in the tuning
+  panel, under the exercise's rules: "Frame buffer".
+- **Robert, optional (4 minutes):** a second squat take, after checking that the console
+  reads about 30 fps and with the coach page visible. Both squat takes are kept and reported.
+- **Claude, once the takes are complete:** a pilot table scored against the true counts and
+  the sets (above), then `make eval-pilot` and the seven `[TBD]`s of the paper.
+
+### Open questions
+- How were the dumbbells held in the squat take, and why did the camera run at 16 frames/s?
+- Was the coach page visible during the squat take?
+- Still open: whether the 2026-11-18 take belongs in the pilot tables; where swung curls read.
+
+### Blockers
+- None.
+
+---
+
 ## 2026-12-05 — Pilot day, Part 3: the first trial take on hardware counts 9 of 10 (Claude Code with Robert)
 
 PR #33 is merged. Robert kept the trial take of `docs/pilot-day.md` Part 3 on the Windows
