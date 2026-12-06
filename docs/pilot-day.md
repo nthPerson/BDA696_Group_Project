@@ -266,6 +266,13 @@ frame, which hides the part that needs checking.
 You cannot read the laptop from your mark while you curl, so record the screen and read the
 numbers from the recording.
 
+> **Decided on 2026-12-05 (ADR-0047): the Bench starts with a 2 s buffer.** Robert tried the
+> slider by hand: 2 s counted the first rep with no visible slowdown, 4 s made the video
+> stutter. Replays of the block takes agree (2 s gives back every first curl and counts nothing
+> in the rests; 4 s also counts picking the weights up). The steps below were not run in
+> full, so there are no frame-rate or memory numbers. Run them only if you want those
+> numbers; use `2.0 s` where they say `4.0 s`.
+
 - [ ] The Bench is still running from Part 6, the watch linked. Exercise **curl**, gate
   source **Watch**. Put the dumbbells on the chair.
 - [ ] Click the **lab console** window and press **Win + Alt + R** to record it. (You are in
@@ -326,9 +333,20 @@ This is the 2:30 demo from `docs/slides/outline.md` §6, done once for practice 
 from the screen. If the live demo fails in class, the narrator talks over this recording with
 the same script.
 
-Rehearse and record with the setup the demo will use: the **Frame buffer** slider where
-Part 6b left it (`4.0 s` if it passed, `0.0 s` otherwise). With the buffer on, the script's
-"stand still, then take one step" must still show no counts; you checked that in 6b, part C.
+Rehearse and record with the setup the demo will use:
+
+- [ ] Laptop plugged in; the console reads about 30 fps.
+- [ ] **Frame buffer → Length** reads `2.0 s` (the Bench starts with it; `git pull` first if
+  the tuning panel has no Frame buffer group).
+- [ ] In the tuning panel, under **Curl rules**: `CURL_SWING: upper_arm_trunk_drift` to `48`
+  and `CURL_PARTIAL_ROM: elbow_min` to `106`. On the pilot takes the packaged limits cued a
+  swing on clean curls (19 of 54) and missed 4 of 17 partial ones; these two values would
+  have been quiet on all 92 clean curls and caught all 17 partial ones. They are chosen on
+  your own takes: demo settings, not results. **Reset** in the tuning panel undoes them.
+- [ ] The script's "stand still, then take one step" must show no counts with the buffer on.
+  Part 6b's check of this was not run, so check it here, before recording.
+- [ ] Do one warm-up curl after starting the Bench or pressing **Reset counters**: the counter
+  learns your range of motion on the first rep after a reset.
 
 **First choose the fault.** The demo needs one fault whose cue appears on the faulty reps and
 stays quiet on clean reps.
@@ -486,8 +504,9 @@ Anything else: paste the terminal output and the link log into the session with 
   uv run formcoach bench --camera 0 --exercise curl --video-width 1280
   ```
 
-  Add `--preroll 4` (or `--preroll 2`) if Part 6b decided for the frame buffer, and check
-  that **Frame buffer → Length** shows it.
+  The Bench starts with the 2 s frame buffer (ADR-0047): check that **Frame buffer →
+  Length** shows `2.0 s`, then set the two curl limits of Part 7 again (they are not saved
+  between runs unless you used **Save as rules file…** and start with `--rules FILE`).
 
 - [ ] Check the room: the camera sees the lifter's whole body, front on, with space to step back.
 - [ ] If the kit does not connect within 20 seconds during the demo, play the video and

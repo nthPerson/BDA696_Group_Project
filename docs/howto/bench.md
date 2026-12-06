@@ -28,8 +28,8 @@ Windows without `make`: `uv sync --group dev --extra vision --extra device --ext
 `FormCoach Bench (camera 0): http://localhost:8010/lab` and opens the lab console; Ctrl+C stops it and
 releases the camera. Options (`formcoach bench --help`): `--exercise` (curl, press, raise, squat, idle),
 `--model` (lite, full, heavy), `--rules FILE`, `--board ble|serial|fake` with `--port`, `--http-port` (8010),
-`--video-width` (640; 1280 for a projector), `--preroll SECONDS` (the frame buffer of §4, 0 to 6; default 0 =
-off), `--no-open`. A real camera and Bluetooth need native Windows,
+`--video-width` (640; 1280 for a projector), `--preroll SECONDS` (the frame buffer of §4, 0 to 6; default 2,
+ADR-0047; 0 = off), `--no-open`. A real camera and Bluetooth need native Windows,
 macOS or Linux (WSL2 has neither); `--fake` works anywhere, WSL2 included.
 
 ## 2. The two pages
@@ -63,8 +63,8 @@ with every take; **Reset** drops them. **Save as rules file…** writes a comple
 bench was started in (suggested `runs/rules/<exercise>-<date>.yaml`; `.yaml`/`.yml` only; it asks before
 replacing). Try it with `--rules <file>`; copy it into `src/formcoach/rules/` by hand after review.
 
-**Frame buffer** (slider "Length" under *Frame buffer*, or `--preroll 4` at start; 0 = off, the default;
-ADR-0046). The gate opens a few seconds into a set, and without a buffer the frames before that are gone:
+**Frame buffer** (slider "Length" under *Frame buffer*; the Bench starts with 2 s, `--preroll SECONDS`
+changes that and `--preroll 0` switches it off; ADR-0046, ADR-0047). The gate opens a few seconds into a set, and without a buffer the frames before that are gone:
 on the public benchmark most missed reps are the first of a set (`reports/gating_heldout.md`). With the
 buffer on, the session keeps the last N seconds of camera frames while the gate is closed and, when it
 opens, runs them through pose and the rep counter first, in time order. What you see:
@@ -81,9 +81,10 @@ opens, runs them through pose and the rep counter first, in time order. What you
   first switched on; a Bench that never uses it is as it was.
 - Changing the exercise, **Reset counters** and the start of a recording empty the buffer.
 
-The setting is one of the overrides, so **Reset** switches it off again (back to the rules file's
-`gate.preroll_s`, which is 0 in the packaged files), **Save as rules file…** writes it, and a take records
-it. `--fake` shows the mechanism but no gain: the fake watch opens 1 s after the fake person starts, early
+**Reset** puts the slider back to the value the Bench started with (2 s, or what `--preroll` gave; with
+`--preroll 0` the rules file's `gate.preroll_s`, which the packaged files do not set, so off). **Save as
+rules file…** writes the setting and a take records it (`rules_doc`, and `overrides` when the slider was
+moved). `--fake` shows the mechanism but no gain: the fake watch opens 1 s after the fake person starts, early
 enough that no rep is lost without the buffer.
 
 ## 5. Capture a take
@@ -184,7 +185,8 @@ session.run(scene.frames())  # returns when the frames end, or after session.sto
   (with the gate source Watch the first rep can be lost to the gate; `docs/pilot-day.md` Part 3); in `meta.json` `clock`,
   `method` is `envelope`: write down `residual_ms` and the summary's cue delay (median).
 - [ ] `formcoach demo --session <take> --headless` gives the review summary's per-arm reps and faults.
-- [ ] Frame buffer (optional, ADR-0046; not verified on hardware yet): start with `--preroll 4`, gate source
+- [ ] Frame buffer (ADR-0046, ADR-0047: on the demo laptop 2 s showed no slowdown by eye and 4 s made the
+  video stutter; no numbers were taken, this check gives them): start with `--preroll 4`, gate source
   Watch. Stand still until the gate lamp is off, then do 5 curls. Write down: reps counted (5 expected; without
   the buffer the first is often lost), the lowest FPS shown while the counters catch up, how long the counts
   lag the movement after the gate opens, and whether the video stutters. Then set the slider to 0 and repeat.

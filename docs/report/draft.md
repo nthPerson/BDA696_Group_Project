@@ -686,10 +686,12 @@ The limits of this result are as follows. (1) The replay reads MM-Fit's stored 3
 no pose model, so it measures frames, not processor time. Frames are the cost that pose
 estimation scales with; the per-frame cost on a laptop is measured separately (Section 7.6).
 (2) It is ten subjects in one laboratory with a smartwatch on the left wrist, not our wearable.
-(3) The frame buffer is evaluated in replay. The live application has it as an option that is
-off by default, and its cost there is not measured: in live use the buffered frames must be
-processed after the gate opens, which delays the feedback on the first repetition of a set by
-the time that takes, and four seconds of frames are held in memory while the gate is closed. (4) Twelve settings and a 98% target are our
+(3) The frame buffer is evaluated in replay. The live application runs with a two-second
+buffer, a length chosen on our own pilot takes and by eye on one laptop (no visible slowdown at
+two seconds, visible stutter at four), and its cost there is not measured: in live use the
+buffered frames must be processed after the gate opens, which delays the feedback on the first
+repetition of a set by the time that takes, and two seconds of frames are held in memory while
+the gate is closed. (4) Twelve settings and a 98% target are our
 choices, and the target was chosen after the settings had been compared; every setting and three
 other targets are reported. The choice of setting is also not fully blind to the test subjects:
 the blocks used to choose it are gated by models whose training data included the test
@@ -741,8 +743,8 @@ laptop [TBD: `reports/transfer.md`]. The labels come from the camera (a stretch 
 exercise where always-on vision counted repetitions), not from a person marking the recording.
 
 **Table 10b.** Gated against always-on vision on our own takes, with the gate state the wearable
-sent, without a frame buffer (as the live application runs) and with the 4 s buffer of
-Section 7.5: frames processed, repetitions reproduced, missed and extra, same feedback
+sent, without a frame buffer (as the takes were recorded), with the 2 s buffer the live
+application now starts with and with the 4 s buffer of Section 7.5: frames processed, repetitions reproduced, missed and extra, same feedback
 [TBD: `reports/gating_pilot.md`, "All sessions together"].
 
 ## 8. Discussion, Applications and Limitations
@@ -786,8 +788,8 @@ device, and the transfer result in Section 7.2 shows how much that can matter. T
 form-fault labels: rule sensitivity is measured with synthetic perturbations, which may not
 resemble real faulty movement, and "correct form" is assumed for all MM-Fit repetitions. The pose
 is from a single frontal camera. The gating benchmark measures frames on stored pose, not
-processor time, and its frame buffer is an option in the live application whose cost there is
-not measured. Our own sensor is
+processor time, and its frame buffer runs in the live application at a length whose cost there
+is not measured. Our own sensor is
 covered by a pilot with one person who is also a developer. Hardware reliability across kits is still uneven. The system
 covers four exercises with hand-written rules.
 

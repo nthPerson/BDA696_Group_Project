@@ -77,7 +77,7 @@ eval-heldout: ## main-claim benchmark on whole MM-Fit workouts, held-out subject
 	$(RUN) formcoach eval gating-heldout --jobs $(JOBS)
 
 eval-pilot: ## tables from the team's Bench takes under data/team/ (docs/howto/pilot-recording.md)
-	$(RUN) formcoach eval gating --team --gate always_on --gate device --gate cnn --gate energy --preroll 0 --preroll 4 --out reports/gating_pilot.md
+	$(RUN) formcoach eval gating --team --gate always_on --gate device --gate cnn --gate energy --preroll 0 --preroll 2 --preroll 4 --out reports/gating_pilot.md
 	$(RUN) formcoach eval latency
 	$(RUN) formcoach eval transfer
 

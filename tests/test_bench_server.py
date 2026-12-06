@@ -561,6 +561,18 @@ def test_cli_bench_rejects_a_frame_buffer_outside_its_range():
         assert r.exit_code == 2 and "--preroll" in r.output, bad
 
 
+def test_cli_bench_starts_with_a_two_second_frame_buffer(monkeypatch):
+    from formcoach.bench import runner
+
+    seen = {}
+    monkeypatch.setattr(runner, "run_bench", lambda **kw: seen.update(kw))
+    r = CliRunner().invoke(cli_app, ["bench", "--fake", "--no-open"])
+    assert r.exit_code == 0, r.output
+    assert seen["preroll"] == 2.0  # ADR-0047
+    r = CliRunner().invoke(cli_app, ["bench", "--fake", "--no-open", "--preroll", "0"])
+    assert r.exit_code == 0 and seen["preroll"] == 0.0
+
+
 def test_the_frame_buffer_is_a_slider_and_a_start_option(tmp_path):
     TestClient = _need_starlette()
     from formcoach.bench import runner
@@ -580,20 +592,22 @@ def test_the_frame_buffer_is_a_slider_and_a_start_option(tmp_path):
     rig = Rig(tmp_path / "on", preroll=4.0)
     try:
         s = rig.session
-        assert s.preroll_s == 4.0 and s.overrides.values == {PREROLL_KEY: 4.0}
+        # the start value is the session's default (Reset comes back to it), not an override
+        assert s.preroll_s == 4.0 and s.overrides.values == {}
+        assert s.overrides.base.doc["gate"]["preroll_s"] == 4.0  # a take records it in rules_doc
         with TestClient(rig.bench.app) as client, client.websocket_connect(WS_URL) as ws:
             hello = recv(ws)
             param = next(p for p in hello["state"]["params"] if p["key"] == PREROLL_KEY)
             assert (param["group"], param["min"], param["max"], param["step"]) == (
                 "buffer", 0.0, 6.0, 0.5,
             )  # fmt: skip
-            assert hello["state"]["values"] == {PREROLL_KEY: 4.0}
+            assert param["default"] == 4.0 and hello["state"]["values"] == {}
 
             ws.send_json({"cmd": "set_param", "key": PREROLL_KEY, "value": 2.5})
             rig.step_until(lambda: s.preroll_s == 2.5)
             until(ws, lambda m: is_state(m) and m["state"]["values"].get(PREROLL_KEY) == 2.5)
             ws.send_json({"cmd": "reset_params"})
-            rig.step_until(lambda: s.preroll_s == 0.0)
+            rig.step_until(lambda: s.preroll_s == 4.0)
             until(ws, lambda m: is_state(m, values={}))
 
             # idle keeps the slider (gate and counter settings stay), though it has no buffer

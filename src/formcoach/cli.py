@@ -1159,11 +1159,11 @@ def bench(
     preroll: Annotated[
         float,
         typer.Option(
-            help="Frame buffer in seconds (0 to 6; 0 = off): frames from just before the gate "
-            "opened are processed too. Also a slider in the console (Frame buffer); Reset "
-            "there goes back to the rules file's value."
+            help="Frame buffer in seconds (0 to 6; 0 = off unless the rules file sets one): "
+            "frames from just before the gate opened are counted too. Also a slider in the "
+            "console (Frame buffer); Reset there goes back to this value."
         ),
-    ] = 0.0,
+    ] = 2.0,  # ADR-0047: chosen on the pilot's block takes and by eye on the demo laptop
 ) -> None:
     """FormCoach Bench: the lab console and the coach page in the browser (Chrome, Edge,
     Firefox, Safari), served on http://localhost only.

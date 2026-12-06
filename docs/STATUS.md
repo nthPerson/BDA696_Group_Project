@@ -9,6 +9,55 @@ Phase checklist: `docs/05-roadmap.md` §2. Checkpoint definitions: `docs/00-STAR
 
 ---
 
+## 2026-12-06 — The Bench starts with a 2 s frame buffer; pose cost measured on the demo laptop (Claude Code with Robert)
+
+Robert tried the frame buffer by hand on the demo laptop (Part 6b was not run in full) and
+decided: 2 s is the default and the demo uses it. He also ran Part 8 (`reports/pose_cost.md`).
+Part 7 (demo rehearsal and the fallback video) is left for 2026-12-06.
+
+### What changed
+- **`formcoach bench` starts with `--preroll 2`** (ADR-0047). The start value is now the
+  session's default instead of an override, so **Reset** in the console comes back to it and a
+  take records it in `rules_doc`; `--preroll 0` switches the buffer off. The packaged rules
+  files are unchanged, so replays, `eval gating` and `demo --camera` behave as before.
+- `make eval-pilot` replays the takes with 0, 2 and 4 s.
+- Docs: `docs/howto/bench.md` §1, §4, §9; `docs/pilot-day.md` Part 6b (the decision and what
+  was not measured), Part 7 (a checklist: 2 s, the two curl limits for the demo, the "one
+  step" check that 6b would have made, a warm-up rep) and the day-of command; the paper's
+  limitation (3) and the caption of Table 10b.
+- **`reports/pose_cost.md`** (Robert's run on the demo laptop, Windows, 16 logical CPUs): the
+  camera alone 30.0 frames/s at 25.7% of one core; with MediaPipe Lite on every frame 30.0
+  frames/s at 65.3%, one detection 12.8 ms median (13.9 ms at the 90th percentile), a person
+  found in 100% of the frames.
+- `make lint test`: ruff clean, the Python and JS tests pass.
+
+### Where the pilot stands
+- Recorded and in the Linux clone: two trial takes, four block takes plus a second squat
+  block, four fault sets, one idle take (kit K5, firmware 1.1.2, one person). The fault sets'
+  labels are corrected in the Linux clone; the Windows laptop's copies still need the seven
+  `set-reps` / `set-form` lines (previous entry).
+- What they show is in the three entries below. Those numbers were read off replays with the
+  sets marked by hand; they are **not yet tables under `reports/`**.
+
+### Next
+- **Claude:** the pilot tables from scripts: `make eval-pilot` on the named takes (without the
+  2026-11-18 take and the trials), and a table scored against the typed counts and the sets
+  (the block takes) and the form labels (the fault sets). Then the seven `[TBD]`s of the paper.
+- **Robert, 2026-12-06:** Part 7 of `docs/pilot-day.md` (its new checklist first), and the
+  label lines on the Windows laptop.
+- **Slides session:** build the deck from `docs/slides/outline.md` with the results that have
+  landed since the outline was written (Robert has the prompt). Slide PDF due Mon Dec 7.
+
+### Open questions
+- Does a step sideways, or picking the weights up, count as a rep with the 2 s buffer in live
+  use? Replays of the curl block take say no; the live check is in Part 7.
+- Still open: where swung curls read; whether an AI-assistance statement is required.
+
+### Blockers
+- None.
+
+---
+
 ## 2026-12-05 — Pilot day, Part 6 read; a kept take's true reps and form can be set afterwards (Claude Code with Robert)
 
 Robert recorded a second squat block take, the four fault sets and the idle take, and copied

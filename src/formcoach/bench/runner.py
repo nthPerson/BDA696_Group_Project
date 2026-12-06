@@ -32,7 +32,7 @@ from pathlib import Path
 import yaml
 
 from formcoach.app.link import FAKE_ID, KITS_FILE, LinkManager
-from formcoach.app.session import EXERCISES, PREROLL_KEY, LiveSession
+from formcoach.app.session import EXERCISES, LiveSession
 from formcoach.bench import DEFAULT_HTTP_PORT, HOST, JPEG_QUALITY, VIDEO_MAX_FPS, VIDEO_WIDTH
 from formcoach.bench.controller import Controller
 from formcoach.bench.hub import Hub
@@ -173,9 +173,11 @@ def build(
     ``team_root``; ``save_rules`` writes only inside ``rules_dir_base`` (default: the current
     directory, where the bench was started); kit labels live in ``kits_file``. ``clock`` (s)
     and ``sleep`` drive the session, the link, the fake scene and the fake watch (tests
-    inject them). ``preroll``: the frame buffer in seconds the session starts with (the
-    ``gate.preroll_s`` tuning parameter; 0 leaves the rules file's value, which is off unless
-    the file sets it). The session always gets a second detector for the buffer's frames, so
+    inject them). ``preroll``: the frame buffer in seconds the session starts with **and goes
+    back to on Reset** (above 0 it replaces the rules document's ``gate.preroll_s``, so a take
+    records it in ``rules_doc``; 0 leaves the rules file's value, which is off unless the file
+    sets it). ``formcoach bench`` passes 2 s unless told otherwise (ADR-0047). The session
+    always gets a second detector for the buffer's frames, so
     the slider works whatever the session started with; with a camera or a video it is a
     second MediaPipe graph that is only built when the buffer is first switched on.
 
@@ -217,6 +219,8 @@ def build(
         raise ValueError(
             f"{where} has no rules for exercise {exercise!r}; it defines {sorted(engine.exercises)}"
         )
+    if preroll > 0:  # the session's default: the console's Reset comes back to it (ADR-0047)
+        engine.doc["gate"] = {**(engine.doc.get("gate") or {}), "preroll_s": float(preroll)}
 
     def fake_watch(_id: str | None):
         from formcoach.io.fake import FakeWatch
@@ -262,8 +266,6 @@ def build(
             keep_log=False,  # nothing writes the session log; a take keeps its own rows
             detect_preroll=detect_preroll,
         )
-        if preroll > 0:
-            session.set_param(PREROLL_KEY, preroll)
         if session.preroll_s > 0 and detector_preroll is not None:
             detector_preroll.prepare()  # on from the start (option or rules file): build it now
         if video is not None:

@@ -973,3 +973,41 @@ measured. In the frame log a buffered frame that was processed has `gate` true, 
 replay (ADR-0045), although the gate was closed when it arrived; the `gate_open` event keeps
 the gate's real time. The fake Bench shows no gain: its watch opens 1 s after its person
 starts, early enough that no rep is lost without the buffer.
+
+## ADR-0047 · The Bench starts with a 2 s frame buffer · 2026-12-05 · accepted (chosen on one person's takes and by eye; not timed)
+
+Context: ADR-0046 gave the live session the frame buffer, off by default, until it had run on
+hardware. Robert recorded the pilot's block takes with it off and then tried the slider on the
+demo laptop.
+
+Decision: `formcoach bench` starts with `--preroll 2` as its default (Robert's decision), and
+the demo runs with it. `--preroll 0` switches it off. `bench.runner.build` now writes a start
+value above 0 into the session's rules document (`gate.preroll_s`) instead of setting an
+override, so the console's **Reset** comes back to the start value and a take records it in
+`rules_doc`. The packaged rules files stay without `gate.preroll_s`: replays, `eval gating`
+(which always names its buffer lengths) and `demo --camera` are unchanged.
+
+Evidence, and what it is worth:
+- Replays of the block takes (one person, one take per exercise, sets marked by hand;
+  `docs/STATUS.md` 2026-12-05): 2 s gives back the first curl of every set (27 → 30 per arm)
+  and counts nothing outside the sets; 4 s also counts picking the weights up before a set.
+  For press and raise no rep was lost without a buffer, and a buffer of either length brings
+  back the lift to the start position of a press as a counted rep.
+- On the demo laptop Robert saw the first rep counted and no slowdown at 2 s, and a stuttering
+  video at 4 s. **No frame rate, catch-up time or memory was written down** (the check of
+  `docs/pilot-day.md` Part 6b was not run in full).
+- The held-out benchmark on public workouts chose 4 s (`reports/gating_heldout.md`); that
+  number stays the paper's replay result. 2 s is a setting for our laptop and our gate, picked
+  on the same takes it is described with.
+
+Alternatives: (1) `preroll_s: 2.0` in the packaged webcam rules file: the default for every
+live session, but 15 tests that describe the buffer-off loop would have had to change the
+night before the slides, and a take whose rules file is unknown would be replayed with a
+buffer it never had. (2) keep 0 and add `--preroll 2` to the demo command: one more thing to
+remember in class, and Reset would switch it off. (3) 4 s, as in the benchmark: stutters on
+the demo laptop and counts the pick-up.
+
+Consequences: `make bench` and the demo command need no flag. A take recorded from now on has
+the buffer in its counts and replays to them (`replay_as_recorded` reads `rules_doc`); the
+pilot's takes were all recorded with it off. `make eval-pilot` replays with 0, 2 and 4 s. The
+paper's limitation (3) says what the live application runs and that its cost is not measured.
