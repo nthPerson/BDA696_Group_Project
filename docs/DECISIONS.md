@@ -1011,3 +1011,16 @@ Consequences: `make bench` and the demo command need no flag. A take recorded fr
 the buffer in its counts and replays to them (`replay_as_recorded` reads `rules_doc`); the
 pilot's takes were all recorded with it off. `make eval-pilot` replays with 0, 2 and 4 s. The
 paper's limitation (3) says what the live application runs and that its cost is not measured.
+
+## ADR-0048 · Commits to `main` are no longer blocked locally · 2026-12-06 · accepted
+Context: `.pre-commit-config.yaml` ran `no-commit-to-branch` on `main` (ADR-0001 era) so every
+change went through a branch and a PR. On 2026-12-05 Robert asked for changes to go straight to
+`main`, because six CI jobs ran twice for every small PR (on the PR and again on the merge)
+and were eating the month's GitHub Actions budget. The hook then blocked those commits, and
+everyone had to know to type `SKIP=no-commit-to-branch`. Decision: remove the hook. The other
+hooks (ruff, whitespace, end of file, YAML/TOML, merge markers, large files) stay.
+Alternatives: (1) keep the hook and document `SKIP=…`: VS Code's commit button cannot set it,
+so teammates committing a bio or a doc are stuck; (2) `--no-verify`: skips every check, not
+just this one. Consequences: nothing local stops a commit to `main`, so run `make lint test`
+before pushing code; CI still runs on every push to `main`. Branches and PRs remain the way
+to do larger or risky code changes; CLAUDE.md rule 2 is unchanged.

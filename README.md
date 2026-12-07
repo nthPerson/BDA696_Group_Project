@@ -99,7 +99,7 @@ notebooks/           exploration only; nothing production lives here
 - One task → one branch → one pull request with a description a teammate can follow.
   Conventional commit prefixes: `feat:`, `fix:`, `data:`, `docs:`, `fw:`, `chore:`, `test:`.
 - `make lint test` must pass before merge; `main` is never broken. Pre-commit hooks enforce
-  formatting locally and block direct commits to `main`.
+  formatting locally. Direct commits to `main` are allowed (ADR-0048).
 - Raw datasets and team recordings are **never committed**. `data/MANIFEST.md` records every
   file's source, SHA-256 and license. No video of a teammate is ever pushed anywhere.
 - After a work session, add an entry to `docs/STATUS.md`; when you choose between alternatives,

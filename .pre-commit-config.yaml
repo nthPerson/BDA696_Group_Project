@@ -17,5 +17,3 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=2000]  # fixtures are small; raw data never goes in git
-      - id: no-commit-to-branch
-        args: [--branch, main]  # work on a branch, open a PR
