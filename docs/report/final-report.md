@@ -433,7 +433,7 @@ and exploring new technologies throughout the remainder of the program.
 
 **Ruby Rios Ramirez.** [TO ADD: biography, written by Ruby.]
 
-**Bryce Hall.** [TO ADD: biography, written by Bryce.]
+**Bryce Hall** is a first-year M.S. student in Big Data Analytics at San Diego State University, where he earned his B.S. in Applied Mathematics in 2018. He is a United States Marine Corps veteran with an extensive professional background in construction, carpentry, project estimating, and small business ownership. His experience in the trades has developed his practical approach to problem-solving, analytical reasoning, and troubleshooting complex systems. Through his graduate studies, he is expanding his technical skills in Python, SQL, data analysis, machine learning, and artificial intelligence. His interests include applied mathematics, machine learning engineering, and the development of intelligent autonomous systems. On FormCoach, he contributed to project scoping, the pitch presentation, wearable assembly and bench testing, and the review and editing of project documentation.
 
 ## 11. References
 
